@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -124,6 +124,12 @@ namespace Autsheet
                     if (moved == 0) break;
                 }
 
+                // a radius leader that crosses another dimension: swing its text round the corner
+                foreach (var dim in s.Dims.Where(x => !x.InBlock).ToList())
+                    if (tr.GetObject(dim.Id, OpenMode.ForRead) is RadialDimension && Checks.DimStrokeHits(s, dim.Id) > 0 &&
+                        TryMoveText(s, tr, dim.Id, out var swung, reduceHits: true))
+                        done.Add(new Issue { Kind = "DIM-LINE", Id = dim.Id, Msg = $"\"{dim.Shown}\" ({dim.Handle}) crossed another dimension", Fix = swung });
+
                 foreach (var i in Checks.TextOverlaps(s))         // overflowing single-line text: squeeze it to fit its cell
                     if (Squeeze(s, tr, i.Id, out var how) || TryMoveText(s, tr, i.Id, out how)) { i.Fix = how; done.Add(i); }
 
@@ -211,7 +217,7 @@ namespace Autsheet
             return null;
         }
 
-        static bool TryMoveText(Sheet s, Transaction tr, ObjectId id, out string how)
+        static bool TryMoveText(Sheet s, Transaction tr, ObjectId id, out string how, bool reduceHits = false)
         {
             how = null;
             var mine = s.Texts.FirstOrDefault(t => t.Src == id && !t.InBlk);
@@ -226,12 +232,26 @@ namespace Autsheet
                 var outward = (mine.Box.C - c).Unit;
                 foreach (var k in new[] { 2.0, 4, 6, 8, 10, 12, 15 }) offs.Add(outward * k);
                 foreach (var k in new[] { 2.0, -2.0, 4.0, -4.0 }) foreach (var m in new[] { 2.0, 4, 6, 8, 10 }) offs.Add(outward * m + outward.Perp * k);
+                // then all the way round the corner: every 15 degrees, at growing distance from the centre,
+                // nearest to the present text first
+                var ring = new List<P>();
+                foreach (var r in new[] { 5.0, 7, 9, 11, 13, 16, 20 })
+                    for (int a = 0; a < 360; a += 15)
+                    {
+                        double t = a * Math.PI / 180;
+                        ring.Add(c + new P(Math.Cos(t), Math.Sin(t)) * r - mine.Box.C);
+                    }
+                offs.AddRange(ring.OrderBy(o => o.Len));
             }
             foreach (var k in Settings.TextMoveSteps) offs.Add(u * k);
             foreach (var k in new[] { 2.0, -2.0, 4.0, -4.0 }) offs.Add(v * k);
             foreach (var k in new[] { 2.0, -2.0 }) foreach (var m in Settings.TextMoveSteps) offs.Add(u * m + v * k);
 
             int baseCross = Checks.Crossings(s, id);
+            int baseHits = Checks.DimStrokeHits(s, id);
+            if (reduceHits && baseHits == 0) return false;
+            int allowHits = reduceHits ? baseHits - 1 : baseHits;
+            bool Clean(Sheet sh, ObjectId x, int bc) => CleanAt(sh, x, bc) && Checks.DimStrokeHits(sh, x) <= allowHits;
             if (ent is Dimension d)
             {
                 var orig = d.TextPosition; int origMove = d.Dimtmove;
@@ -287,7 +307,7 @@ namespace Autsheet
             return false;
         }
 
-        static bool Clean(Sheet s, ObjectId id, int baseCross)
+        static bool CleanAt(Sheet s, ObjectId id, int baseCross)
         {
             foreach (var t in s.Texts.Where(t => t.Src == id && !t.InBlk))
                 if (Checks.Level(s, t, out _, overlapOnly: !t.Subject) != 0) return false;

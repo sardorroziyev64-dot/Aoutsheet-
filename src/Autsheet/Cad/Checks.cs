@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -162,6 +162,17 @@ namespace Autsheet.Cad
                     if (Geo.SegDist(a.S, b.S) < 1e-9 && Geo.PtSeg(a.S.A, b.S) > 1e-6 && Geo.PtSeg(a.S.B, b.S) > 1e-6) n++;
                 }
             return n;
+        }
+
+        /// <summary>How many other model-space dimensions this dimension's strokes cross or run along (as DimensionLines counts them).</summary>
+        public static int DimStrokeHits(Sheet s, ObjectId id)
+        {
+            var ids = new HashSet<ObjectId>(s.Dims.Where(d => !d.InBlock && d.Id != id).Select(d => d.Id));
+            var mine = s.Segs.Where(g => g.Src == id).ToList();
+            return s.Segs.Where(g => ids.Contains(g.Src)).GroupBy(g => g.Src)
+                .Count(grp => (from a in mine from b in grp
+                               where a.MinX <= b.MaxX + .001 && b.MinX <= a.MaxX + .001 && a.MinY <= b.MaxY + .001 && b.MinY <= a.MaxY + .001
+                               select StrokeIntersection(a.S, b.S)).Any(x => x.HasValue));
         }
 
         /// <summary>Check strokes from different native dimensions, allowing their intended end contacts.</summary>
