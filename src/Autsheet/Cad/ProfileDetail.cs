@@ -79,7 +79,7 @@ namespace Autsheet.Cad
         /// <param name="assemblyPick">Optional WCS point to choose among installed occurrences.</param>
         public static string Render(Transaction outputTr, BlockTableRecord target, string profileName,
             Database profileDb, ObjectId pickedProfileId, out bool drawn, Database assemblyDb = null,
-            Extents3d? localDetailBox = null, Point3d? assemblyPick = null, double profileMmPerUnit = 0, bool installedCut = false)
+            Extents3d? localDetailBox = null, Point3d? assemblyPick = null, double profileMmPerUnit = 0, bool installedCut = false, Extents3d? installedWindow = null)
         {
             drawn = false;
             using (var source = profileDb.TransactionManager.StartOpenCloseTransaction())
@@ -117,6 +117,11 @@ namespace Autsheet.Cad
                     Find(tr, model, Matrix3d.Identity, "", profileName, instances, new HashSet<ObjectId>());
                     bool same = assemblyDb == profileDb && instances.Any(o => o.Ref == pickedProfileId);
                     IEnumerable<Occurrence> ordered = same ? instances.Where(o => o.Ref == pickedProfileId) : instances;
+                    if (installedWindow.HasValue && !assemblyPick.HasValue)
+                    {
+                        var w = installedWindow.Value;
+                        assemblyPick = new Point3d((w.MinPoint.X + w.MaxPoint.X) / 2, (w.MinPoint.Y + w.MaxPoint.Y) / 2, 0);
+                    }
                     if (assemblyPick.HasValue) ordered = ordered.OrderBy(o => o.World.CoordinateSystem3d.Origin.DistanceTo(assemblyPick.Value));
                     foreach (var occurrence in ordered)
                     {
@@ -127,8 +132,11 @@ namespace Autsheet.Cad
                         double intrinsic = IntrinsicMm(raw, reference, occurrence.Units, profileMmPerUnit);
                         double mm = intrinsic / scale;
                         var subject = ReadPart(tr, occurrence.Definition, occurrence.World, mm, profileName);
+                        Box? window = installedWindow.HasValue ? ToBox(installedWindow.Value, Matrix3d.Identity, mm) : (Box?)null;
+                        if (window.HasValue && !subject.Bounds.Touches(window.Value)) continue;   // the chosen area shows another occurrence
                         var neighbours = new List<Part>();
-                        Nearby(tr, model, Matrix3d.Identity, "", occurrence.Path, mm, subject.Bounds.Grow(35), neighbours, new HashSet<ObjectId>());
+                        Nearby(tr, model, Matrix3d.Identity, "", occurrence.Path, mm,
+                            window.HasValue ? window.Value.Union(subject.Bounds).Grow(5) : subject.Bounds.Grow(35), neighbours, new HashSet<ObjectId>());
                         // A nearby annotation or an isolated catalogue section cannot establish an installed view.
                         neighbours.RemoveAll(n => SamePlacedPart(subject, n));
                         var direct = neighbours.Where(n => Close(subject, n)).ToList();
@@ -137,8 +145,9 @@ namespace Autsheet.Cad
                         P focus = subject.Bounds.Mid;
                         if (subject.Bounds.Width > ViewWidth - 16 || subject.Bounds.Height > ViewHeight - 16)
                             focus = ContactPoint(subject, direct[0]);
-                        var crop = Box.At(focus, Math.Min(ViewWidth, Math.Max(40, subject.Bounds.Width + 24)),
+                        var crop = window ?? Box.At(focus, Math.Min(ViewWidth, Math.Max(40, subject.Bounds.Width + 24)),
                             Math.Min(ViewHeight, Math.Max(32, subject.Bounds.Height + 22)));
+                        if (window.HasValue) related = neighbours;          // the user's area shows every part inside it
                         int sign = 1;
                         foreach (var neighbour in related.Where(n => n.Bounds.Touches(crop)))
                         {

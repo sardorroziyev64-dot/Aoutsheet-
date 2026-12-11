@@ -228,7 +228,31 @@ namespace Autsheet
                 pko.Keywords.Add("Yes"); pko.Keywords.Add("No"); pko.Keywords.Default = "Yes"; pko.AllowNone = true;
                 var pkr = ed.GetKeywords(pko);
                 if (pkr.Status == PromptStatus.Cancel || pkr.StringResult == "No") return;
-                MateDetail(doc, pickedId, art);
+                if (!AskArea(ed, out var area)) return;
+                MateDetail(doc, pickedId, art, area);
+            }
+        }
+
+        /// <summary>Ask for the area of the assembly to show in Detail A. Enter = automatic area (returns true, area null);
+        /// Esc = cancel (returns false).</summary>
+        internal static bool AskArea(Editor ed, out Extents3d? area, double maxW = 0, double maxH = 0)
+        {
+            area = null;
+            while (true)
+            {
+                var po = new PromptPointOptions("\nFirst corner of the area to show in Detail A <Automatic>: ") { AllowNone = true };
+                var a = ed.GetPoint(po);
+                if (a.Status == PromptStatus.None) return true;
+                if (a.Status != PromptStatus.OK) return false;
+                var b = ed.GetCorner(new PromptCornerOptions("\nOpposite corner: ", a.Value));
+                if (b.Status != PromptStatus.OK) return false;
+                var rect = new Extents3d(a.Value, a.Value); rect.AddPoint(b.Value);
+                rect.TransformBy(ed.CurrentUserCoordinateSystem);
+                double w = rect.MaxPoint.X - rect.MinPoint.X, h = rect.MaxPoint.Y - rect.MinPoint.Y;
+                if (w < 1 || h < 1) { ed.WriteMessage("\nThat area is too small."); continue; }
+                if (maxW > 0 && (w > maxW || h > maxH))
+                { ed.WriteMessage($"\nThat area is {w:0.#} x {h:0.#} mm; at 1:1 the sheet has room for {maxW:0} x {maxH:0} mm. Pick a smaller area."); continue; }
+                area = rect; return true;
             }
         }
 
@@ -240,7 +264,7 @@ namespace Autsheet
 
         /// <summary>The installed cut of the picked profile (its neighbours hatched), drawn at 1:1 in a new drawing as one
         /// "Detail A" block with its caption, ready to copy onto a sheet. The assembly drawing is not changed.</summary>
-        static void MateDetail(Document doc, ObjectId picked, string art)
+        static void MateDetail(Document doc, ObjectId picked, string art, Extents3d? area)
         {
             var ed = doc.Editor;
             string status; bool drawn;
@@ -261,7 +285,7 @@ namespace Autsheet
                     try
                     {
                         HostApplicationServices.WorkingDatabase = output;
-                        status = ProfileDetail.Render(tr, ms, art, doc.Database, picked, out drawn, doc.Database, installedCut: true);
+                        status = ProfileDetail.Render(tr, ms, art, doc.Database, picked, out drawn, doc.Database, installedCut: true, installedWindow: area);
                         if (drawn)
                         {
                             DetailBlock.Tag(tr, output, ms.Cast<ObjectId>().Where(id => !before.Contains(id)));
