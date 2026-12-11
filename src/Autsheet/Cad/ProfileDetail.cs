@@ -666,8 +666,9 @@ namespace Autsheet.Cad
                             if (score < bestScore) { bestScore = score; bs = f; bo = g; bestD = d; }
                         }
                     if (bestScore == double.MaxValue) continue;
-                    string label = Checks.F(bestD);
-                    if (!done.Add((vertical ? "X" : "Y") + label)) continue;
+                    if (!done.Add((vertical ? "X" : "Y") + Checks.F(bestD))) continue;
+                    // assembly sizes are reference only (ASME Y14.5): they are not features of the part and are not inspected
+                    string label = "(" + Checks.F(bestD) + ")";
                     double u1 = vertical ? bs.A.X : bs.A.Y, u2 = vertical ? bo.A.X : bo.A.Y;   // measured coordinate of each face
                     Range(bs, bo, vertical, out double lo2, out double hi2);
                     double min = Math.Min(Lo(bs, vertical), Lo(bo, vertical)), max = Math.Max(Hi(bs, vertical), Hi(bo, vertical));
