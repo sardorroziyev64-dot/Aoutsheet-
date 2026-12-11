@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -87,7 +87,8 @@ namespace Autsheet.Cad
                     Caption(tr, ms, style, fullCentre.X, captionY, "SCALE 1:1");
 
                 bool cp009Ansi = data.Art == Cp009 && !tall;
-                var beforeDetail = height > 60 || cp009Ansi ? new HashSet<ObjectId>(ms.Cast<ObjectId>()) : null;
+                bool moveDetail = height > 60 || cp009Ansi;
+                var beforeDetail = new HashSet<ObjectId>(ms.Cast<ObjectId>());
                 bool detail = false;
                 string detailStatus;
                 if (archiveDetail && data.Art == Cp009)
@@ -114,12 +115,14 @@ namespace Autsheet.Cad
                         Ansi.SpaceLeftStack(tr, ms, detailLeft, 30, 6, 13);
                     }
                 }
-                else if (beforeDetail != null && detail)
+                else if (moveDetail && detail)
                 {
                     var shift = Matrix3d.Displacement(tall ? new Vector3d(-202, -22, 0) : new Vector3d(0, -10, 0));
                     foreach (ObjectId id in ms.Cast<ObjectId>().Where(id => !beforeDetail.Contains(id)))
                         ((Entity)tr.GetObject(id, OpenMode.ForWrite)).TransformBy(shift);
                 }
+                // tag what Detail A drew; ASDETAILBLOCK later turns it into one "Detail A" block (as in J0010/J0002)
+                if (detail) DetailBlock.Tag(tr, db, ms.Cast<ObjectId>().Where(id => !beforeDetail.Contains(id)));
                 var fields = data.Fields(geometry, scale, detail, designer);
                 var seen = new HashSet<string>();
                 DBText scaleField = null;

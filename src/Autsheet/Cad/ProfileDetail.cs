@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.AutoCAD.DatabaseServices;
@@ -79,7 +79,7 @@ namespace Autsheet.Cad
         /// <param name="assemblyPick">Optional WCS point to choose among installed occurrences.</param>
         public static string Render(Transaction outputTr, BlockTableRecord target, string profileName,
             Database profileDb, ObjectId pickedProfileId, out bool drawn, Database assemblyDb = null,
-            Extents3d? localDetailBox = null, Point3d? assemblyPick = null, double profileMmPerUnit = 0)
+            Extents3d? localDetailBox = null, Point3d? assemblyPick = null, double profileMmPerUnit = 0, bool installedCut = false)
         {
             drawn = false;
             using (var source = profileDb.TransactionManager.StartOpenCloseTransaction())
@@ -92,7 +92,7 @@ namespace Autsheet.Cad
                     throw new ArgumentOutOfRangeException(nameof(profileMmPerUnit));
                 var reference = ReadPart(source, picked.BlockTableRecord, Matrix3d.Identity, profileMmPerUnit, profileName);
                 if (reference.Edges.Count == 0) return "Detail omitted: selected block has no supported 2D section outline.";
-                if (profileName.StartsWith("OPC.67.SR", StringComparison.OrdinalIgnoreCase))
+                if (!installedCut && profileName.StartsWith("OPC.67.SR", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!localDetailBox.HasValue) return "SR detail omitted: select two corners of a local detail window for M 4:1.";
                     var size = PlanarScale(picked.BlockTransform);

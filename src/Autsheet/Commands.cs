@@ -40,6 +40,20 @@ namespace Autsheet
         [CommandMethod("ASFIX", CommandFlags.Modal)]
         public void Fix() => RunFix();
 
+        /// <summary>ASDETAILBLOCK: gather the Detail A that ASSHEET drew into one "Detail A" block. ASSHEET runs it after ASFIX.</summary>
+        [CommandMethod("ASDETAILBLOCK", CommandFlags.Modal)]
+        public void DetailToBlock()
+        {
+            var doc = Doc;
+            using (doc.LockDocument())
+            using (var tr = doc.Database.TransactionManager.StartTransaction())
+            {
+                int n = DetailBlock.Make(tr, doc.Database);
+                tr.Commit();
+                doc.Editor.WriteMessage(n > 0 ? $"\nAutsheet: Detail A is now one block ({n} objects).\n" : "\nAutsheet: no Detail A objects to group.\n");
+            }
+        }
+
         /// <summary>AS: shortcut for ASFIX.</summary>
         [CommandMethod("AS", CommandFlags.Modal)]
         public void FixShort() => RunFix();
@@ -55,6 +69,8 @@ namespace Autsheet
                 double lfac = Checks.MainLfac(s);
                 var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
                 var done = new List<Issue>();
+                Probe = m => doc.Editor.WriteMessage("\n  probe " + m);
+                Fallback = true;
 
                 foreach (var i in Checks.Duplicates(s))
                 {
@@ -115,18 +131,25 @@ namespace Autsheet
                     else { ((Entity)tr.GetObject(i.Id, OpenMode.ForWrite)).Erase(); i.Fix = "erased"; }
                     done.Add(i);
                 }
+                // radius labels first: each gets its best spot round its corner once, and the later passes
+                // move the other labels around them (letting them move again made them undo each other)
+                var radialsPlaced = new HashSet<ObjectId>();
+                foreach (var i in Checks.Clearance(s).Where(x => x.Kind == "OVERLAP").ToList())
+                    if (!radialsPlaced.Contains(i.Id) && tr.GetObject(i.Id, OpenMode.ForRead) is RadialDimension &&
+                        TryMoveText(s, tr, i.Id, out var placed)) { i.Fix = placed; done.Add(i); radialsPlaced.Add(i.Id); }
+                Fallback = false;
                 for (int pass = 0; pass < 3; pass++)          // a move can disturb a neighbour, so repeat until stable
                 {
                     int moved = 0;
                     var todo = Checks.Clearance(s);
-                    foreach (var i in todo.Where(x => x.Kind == "OVERLAP").Concat(todo.Where(x => x.Kind == "CLOSE")))
+                    foreach (var i in todo.Where(x => x.Kind == "OVERLAP").Concat(todo.Where(x => x.Kind == "CLOSE")).Where(x => !radialsPlaced.Contains(x.Id)))
                         if (TryMoveText(s, tr, i.Id, out var how)) { i.Fix = how; done.Add(i); moved++; }
                     if (moved == 0) break;
                 }
 
                 // a radius leader that crosses another dimension: swing its text round the corner
                 foreach (var dim in s.Dims.Where(x => !x.InBlock).ToList())
-                    if (tr.GetObject(dim.Id, OpenMode.ForRead) is RadialDimension && Checks.DimStrokeHits(s, dim.Id) > 0 &&
+                    if (!radialsPlaced.Contains(dim.Id) && tr.GetObject(dim.Id, OpenMode.ForRead) is RadialDimension && Checks.DimStrokeHits(s, dim.Id) > 0 &&
                         TryMoveText(s, tr, dim.Id, out var swung, reduceHits: true))
                         done.Add(new Issue { Kind = "DIM-LINE", Id = dim.Id, Msg = $"\"{dim.Shown}\" ({dim.Handle}) crossed another dimension", Fix = swung });
 
@@ -154,22 +177,31 @@ namespace Autsheet
         }
 
         /// <summary>ASMATE: in an assembly, list the profiles touching the picked one (for the Detail A M 1:1 view).</summary>
-        [CommandMethod("ASMATE", CommandFlags.Modal)]
+        [CommandMethod("ASMATE", CommandFlags.Modal | CommandFlags.UsePickSet)]
         public void Mate()
         {
             var doc = Doc; var ed = doc.Editor; var db = doc.Database;
             var peo = new PromptEntityOptions("\nPick the profile (block reference): ");
             peo.SetRejectMessage("\nPick a block reference.");
             peo.AddAllowedClass(typeof(BlockReference), false);
-            var per = ed.GetEntity(peo);
-            if (per.Status != PromptStatus.OK) return;
+            ObjectId pickedId = ObjectId.Null;
+            var implied = ed.SelectImplied();                     // a profile already selected before ASMATE
+            if (implied.Status == PromptStatus.OK && implied.Value.Count == 1 &&
+                implied.Value[0].ObjectId.ObjectClass.IsDerivedFrom(RXObject.GetClass(typeof(BlockReference))))
+                pickedId = implied.Value[0].ObjectId;
+            else
+            {
+                var pick = ed.GetEntity(peo);
+                if (pick.Status != PromptStatus.OK) return;
+                pickedId = pick.ObjectId;
+            }
             var pdo = new PromptDistanceOptions("\nContact tolerance <0.5>: ") { AllowNegative = false, AllowZero = false, DefaultValue = 0.5, UseDefaultValue = true };
             var pdr = ed.GetDistance(pdo);
             double tol = pdr.Status == PromptStatus.OK ? pdr.Value : 0.5;
 
             using (var tr = db.TransactionManager.StartTransaction())
             {
-                var me = (BlockReference)tr.GetObject(per.ObjectId, OpenMode.ForRead);
+                var me = (BlockReference)tr.GetObject(pickedId, OpenMode.ForRead);
                 var mine = Outline(tr, me);
                 var ext = me.GeometricExtents;
                 var owner = (BlockTableRecord)tr.GetObject(me.OwnerId, OpenMode.ForRead);
@@ -189,6 +221,72 @@ namespace Autsheet
                 ed.WriteMessage("\n");
                 tr.Commit();
             }
+
+            if (Name(db, pickedId) is string art)
+            {
+                var pko = new PromptKeywordOptions($"\nDraw Detail A for {art} in a new drawing?");
+                pko.Keywords.Add("Yes"); pko.Keywords.Add("No"); pko.Keywords.Default = "Yes"; pko.AllowNone = true;
+                var pkr = ed.GetKeywords(pko);
+                if (pkr.Status == PromptStatus.Cancel || pkr.StringResult == "No") return;
+                MateDetail(doc, pickedId, art);
+            }
+        }
+
+        static string Name(Database db, ObjectId id)
+        {
+            using (var tr = db.TransactionManager.StartOpenCloseTransaction())
+                return tr.GetObject(id, OpenMode.ForRead) is BlockReference br ? Name(tr, br) : null;
+        }
+
+        /// <summary>The installed cut of the picked profile (its neighbours hatched), drawn at 1:1 in a new drawing as one
+        /// "Detail A" block with its caption, ready to copy onto a sheet. The assembly drawing is not changed.</summary>
+        static void MateDetail(Document doc, ObjectId picked, string art)
+        {
+            var ed = doc.Editor;
+            string status; bool drawn;
+            string path;
+            // start from the sheet template for its layers, styles and units, with model space emptied
+            var template = Path.Combine(Path.GetDirectoryName(typeof(Commands).Assembly.Location), "OPC67-A3.dwt");
+            using (var output = new Database(false, true))
+            {
+                output.ReadDwgFile(template, FileOpenMode.OpenForReadAndAllShare, true, "");
+                output.CloseInput(true);
+                output.Insunits = UnitsValue.Millimeters;
+                using (var tr = output.TransactionManager.StartTransaction())
+                {
+                    var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(output), OpenMode.ForWrite);
+                    foreach (ObjectId id in ms) ((Entity)tr.GetObject(id, OpenMode.ForWrite)).Erase();
+                    var before = new HashSet<ObjectId>(ms.Cast<ObjectId>());
+                    var previous = HostApplicationServices.WorkingDatabase;
+                    try
+                    {
+                        HostApplicationServices.WorkingDatabase = output;
+                        status = ProfileDetail.Render(tr, ms, art, doc.Database, picked, out drawn, doc.Database, installedCut: true);
+                        if (drawn)
+                        {
+                            DetailBlock.Tag(tr, output, ms.Cast<ObjectId>().Where(id => !before.Contains(id)));
+                            DetailBlock.Make(tr, output);
+                        }
+                    }
+                    finally { HostApplicationServices.WorkingDatabase = previous; }
+                    tr.Commit();
+                }
+                if (!drawn) { ed.WriteMessage("\nAutsheet: " + status + "\n"); return; }
+                var folder = Path.Combine(Path.GetTempPath(), "Autsheet");
+                Directory.CreateDirectory(folder);
+                string safe = string.Concat(art.Split(Path.GetInvalidFileNameChars()));
+                path = Path.Combine(folder, safe + " detail.dwg");
+                for (int i = 2; File.Exists(path); i++)
+                {
+                    try { File.Delete(path); break; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    path = Path.Combine(folder, safe + " detail " + i + ".dwg");
+                }
+                output.SaveAs(path, DwgVersion.Current);
+            }
+            ed.WriteMessage($"\nAutsheet: Detail A for {art} - {status}\nIt is one block named \"{DetailBlock.Name}\"; copy it onto a sheet, or SAVEAS to keep this drawing.\n");
+            var opened = AcApp.DocumentManager.Open(path, false);
+            AcApp.DocumentManager.MdiActiveDocument = opened;
+            opened.SendStringToExecute("._ZOOM _E\n", true, false, false);
         }
 
         // ---------- helpers ----------
@@ -249,12 +347,15 @@ namespace Autsheet
 
             int baseCross = Checks.Crossings(s, id);
             int baseHits = Checks.DimStrokeHits(s, id);
+            int baseOutline = Checks.OutlineCrossings(s, id);
             if (reduceHits && baseHits == 0) return false;
             int allowHits = reduceHits ? baseHits - 1 : baseHits;
             bool Clean(Sheet sh, ObjectId x, int bc) => CleanAt(sh, x, bc) && Checks.DimStrokeHits(sh, x) <= allowHits;
             if (ent is Dimension d)
             {
                 var orig = d.TextPosition; int origMove = d.Dimtmove;
+                var origChord = d is RadialDimension r0 ? r0.ChordPoint : Point3d.Origin;
+                double origLeader = d is RadialDimension r1 ? r1.LeaderLength : 0;
                 // ANSI unidirectional text on a vertical or slanted dimension: slide the text along its own
                 // dimension line first (staggered, or past the extension lines with the line extended).
                 var along = AlongLine(d);
@@ -270,14 +371,34 @@ namespace Autsheet
                     }
                     d.Dimtmove = origMove; d.TextPosition = orig; d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
                 }
+                // radius text: remember the least-bad spot where the text itself is clear, in case no spot is perfect
+                P? best = null; double bestScore = double.MaxValue; int tried = 0, clear = 0;
                 foreach (var o in offs)
                 {
                     if (!(d is RadialDimension)) d.Dimtmove = 1;
-                    d.TextPosition = orig + new Vector3d(o.X, o.Y, 0);
+                    SetText(d, orig + new Vector3d(o.X, o.Y, 0));
                     d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
                     if (Clean(s, id, baseCross)) { how = $"text moved {Checks.F(o.Len)} mm"; return true; }
+                    if (d is RadialDimension && !reduceHits && Fallback)
+                    {
+                        tried++;
+                        if (!TextClear(s, id)) continue;
+                        clear++;
+                        int outline = Checks.OutlineCrossings(s, id);
+                        double score = 100 * Math.Max(0, outline - baseOutline) + 10 * Checks.DimStrokeHits(s, id) + 10 * LeaderNearText(s, id) + o.Len / 10;
+                        if (score < bestScore) { bestScore = score; best = o; }
+                    }
                 }
-                d.Dimtmove = origMove; d.TextPosition = orig; d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
+                if (d is RadialDimension && !reduceHits && Fallback && !best.HasValue)
+                    Probe?.Invoke($"{d.Handle}: {clear} of {tried} spots round the corner leave the text clear");
+                if (best.HasValue)
+                {
+                    SetText(d, orig + new Vector3d(best.Value.X, best.Value.Y, 0));
+                    d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
+                    how = $"text moved {Checks.F(best.Value.Len)} mm off the outline";
+                    return true;
+                }
+                d.Dimtmove = origMove; RestoreText(d, orig, origChord, origLeader); d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
                 return false;
             }
             if (ent is MText mt)
@@ -306,6 +427,38 @@ namespace Autsheet
             }
             return false;
         }
+
+        /// <summary>Put dimension text at p. A radius dimension is rebuilt by AutoCAD from its arrow point and leader
+        /// length on regeneration, so those follow the text: the arrow sits on the arc in the text's direction.</summary>
+        static void SetText(Dimension d, Point3d p)
+        {
+            if (d is RadialDimension rd)
+            {
+                var dir = p - rd.Center; double len = dir.Length;
+                double r = rd.ChordPoint.DistanceTo(rd.Center);
+                if (len > r + 1e-6)
+                {
+                    rd.ChordPoint = rd.Center + dir / len * r;
+                    rd.LeaderLength = len - r;
+                }
+            }
+            d.TextPosition = p;
+        }
+
+        static void RestoreText(Dimension d, Point3d text, Point3d chord, double leader)
+        {
+            if (d is RadialDimension rd) { rd.ChordPoint = chord; rd.LeaderLength = leader; }
+            d.TextPosition = text;
+        }
+
+        internal static Action<string> Probe;
+        static bool Fallback = true;   // least-bad placement for radius text; only in ASFIX's first sweep
+
+        static bool TextClear(Sheet s, ObjectId id) =>
+            s.Texts.Where(t => t.Src == id && !t.InBlk).All(t => Checks.Level(s, t, out _, overlapOnly: !t.Subject) == 0);
+
+        static int LeaderNearText(Sheet s, ObjectId id) =>
+            s.Segs.Where(g => g.Src == id).Sum(g => s.Texts.Count(t => t.Src != id && t.Box.Grow(Settings.ClearanceMm).Hits(g.S)));
 
         static bool CleanAt(Sheet s, ObjectId id, int baseCross)
         {

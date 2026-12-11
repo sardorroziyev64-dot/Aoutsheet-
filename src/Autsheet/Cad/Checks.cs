@@ -164,6 +164,20 @@ namespace Autsheet.Cad
             return n;
         }
 
+        /// <summary>Like Crossings, but only against lines that are not dimensions (the profile outlines, frames).</summary>
+        public static int OutlineCrossings(Sheet s, ObjectId id)
+        {
+            var dims = new HashSet<ObjectId>(s.Dims.Select(d => d.Id));
+            int n = 0;
+            foreach (var a in s.Segs.Where(g => g.Src == id))
+                foreach (var b in s.Segs)
+                {
+                    if (b.Src == id || dims.Contains(b.Src) || b.MaxX < a.MinX || b.MinX > a.MaxX || b.MaxY < a.MinY || b.MinY > a.MaxY) continue;
+                    if (Geo.SegDist(a.S, b.S) < 1e-9 && Geo.PtSeg(a.S.A, b.S) > 1e-6 && Geo.PtSeg(a.S.B, b.S) > 1e-6) n++;
+                }
+            return n;
+        }
+
         /// <summary>How many other model-space dimensions this dimension's strokes cross or run along (as DimensionLines counts them).</summary>
         public static int DimStrokeHits(Sheet s, ObjectId id)
         {

@@ -157,9 +157,9 @@ namespace Autsheet
                     }
                     // A new layout has no paper-space view until it is first shown: open the A3 tab once,
                     // fit the page, and return to Model so the A3 tab later opens on the whole sheet.
-                    completed.SendStringToExecute("._ASFIX\n._-LAYOUT _S " + SheetLayout.Name + "\n._ZOOM _E\n._MODEL\n._REGENALL\n", true, false, false);
+                    completed.SendStringToExecute("._ASFIX\n._ASDETAILBLOCK\n._-LAYOUT _S " + SheetLayout.Name + "\n._ZOOM _E\n._MODEL\n._REGENALL\n", true, false, false);
                     completed.Editor.WriteMessage("\n" + data.Art + " A3 sheet created at " + ProfileData.Number(scale) + ":1. " + detail +
-                        "\nASFIX runs next and tidies the annotations; its report lists anything left. Use SAVEAS to keep this sheet in your project folder.");
+                        "\nASFIX runs next and tidies the annotations, then Detail A becomes one block; its report lists anything left. Use SAVEAS to keep this sheet in your project folder.");
                 }
             }
             catch (System.Exception ex)
