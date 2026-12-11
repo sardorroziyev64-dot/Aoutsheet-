@@ -1,0 +1,79 @@
+﻿Autsheet ASFIX  2026-12-10 19:44  D:\claude\Autsheet\test\J0001-test.dwg
+Main view: DIMLFAC 0.5 (scale 2:1), 67 dimensions, 49 annotation texts checked, clearance 1 mm
+
+FIXED (18)
+  DUPLICATE       8.89 (DIMENSION 2A0E5) measures the same two levels as 8.89±0.1 (DIMENSION 2994D); keep 2994D  -> erased
+  DUPLICATE       2.54 (DIMENSION 29D02) measures the same two levels as 2.54 (DIMENSION 29AB4); keep 29AB4  -> erased
+  DUPLICATE       4.318 (DIMENSION 2A0B1) measures the same two levels as 4.318 (DIMENSION 29AF3); keep 29AF3  -> erased
+  REPEAT          R1.016 is dimensioned 2 times (29B48, 29B38); show once as 2X R1.016 (29B48)  -> kept 29B48 as 2X, erased 29B38
+  REPEAT          R3.175 is dimensioned 2 times (29BBC, 29BAA); show once as 2X R3.175 (29BBC)  -> kept 29BBC as 2X, erased 29BAA
+  DETAIL-STAR     7.62±0.1 (DIMENSION 2A5E0, inside a block) in the 1:1 assembly detail repeats 7.62±0.1 (DIMENSION 298ED) of the main view; show it as reference 7.62*  -> shown as reference *, tolerance removed
+  DETAIL-STAR     8.89±0.1 (DIMENSION 2A5E3, inside a block) in the 1:1 assembly detail repeats 8.89±0.1 (DIMENSION 2994D) of the main view; show it as reference 8.89*  -> shown as reference *, tolerance removed
+  MARKER-MISSING  R0.254 corner at 223.20,197.28 has no marker circle  -> circle added
+  OVERLAP         "TRANSVERSE CONVEXITY AND CONCAVITY — MAX. 0.20 mm" (MTEXT B97B) touches LINE 47E  -> text moved 2 mm
+  CLOSE           "7.62±0.1" (DIMENSION 298ED) is closer than 1 mm to LWPOLYLINE 29366  -> text moved 2 mm
+  CLOSE           "R0.254" (DIMENSION 29B59) is closer than 1 mm to LWPOLYLINE 29366  -> text moved 2 mm
+  CLOSE           "2.794" (DIMENSION 29E03) is closer than 1 mm to DIMENSION 29E33  -> text moved 4 mm
+  CLOSE           "0.381" (DIMENSION 29E33) is closer than 1 mm to DIMENSION 29E03  -> text moved 2 mm
+  CLOSE           "R0.508" (DIMENSION 29EBF) is closer than 1 mm to LWPOLYLINE 29366  -> text moved 2 mm
+  TEXT-OVERLAP    "Extruded profile, high durability." (TEXT B495) runs into LWPOLYLINE AE68  -> width factor 0.9 -> 0.72
+  TEXT-OVERLAP    "checked" (TEXT B4A2) runs into LINE B48F  -> width factor 0.779 -> 0.74
+  TEXT-OVERLAP    "State" (TEXT B4A7) runs into LINE B48C  -> width factor 1 -> 0.85
+  TEXT-OVERLAP    "6063-T6" (TEXT B4C2) runs into LINE B491  -> width factor 0.9 -> 0.855
+
+LEFT FOR YOU, marked red on layer Autsheet-Flags (36)
+  OVERLAP         "2X R3.175" (DIMENSION 29BBC) touches DIMENSION 29753  at 103.05,210.06
+  CLOSE           "3.785" (DIMENSION 2961A) is closer than 1 mm to DIMENSION 29BBC  at 106.61,222.57
+  TEXT-OVERLAP    "Dimensions for reference - *" (MTEXT AFEC) runs into LINE AFEF  at 173.57,45.49
+  TEXT-OVERLAP    "Unspecified radii: R0.254 mm" (MTEXT AFED) runs into MTEXT AFEC  at 174.27,51.54
+  TEXT-OVERLAP    "Visible surface -" (MTEXT AFEE) runs into LINE AFEF  at 162.82,41.41
+  TEXT-OVERLAP    "Visible surface roughness -" (MTEXT AFF0) runs into LINE AFF2  at 174.15,31.99
+  TEXT-OVERLAP    "Cr.sec area (mm2/)" (MTEXT B4B8) runs into LINE B48D  at 253.35,23.54
+  TEXT-OVERLAP    "Jxx (cm4/)" (MTEXT B4BF) runs into LINE B47E  at 249.78,31.96
+  TEXT-OVERLAP    "Jyy (cm4/)" (MTEXT B4C0) runs into LINE B48B  at 249.69,27.71
+  TEXT-OVERLAP    "Unless otherwise specified, dimensional and form tolerances shall comply with" (MTEXT 2506E) runs into TEXT B4A4  at 304.50,53.12
+  TEXT-OVERLAP    "Art №: OPC.67.J0001  Profile №: OP670045  I/xx: 0.84 cm4/  I/yy: 127.40 cm4/  W/x,σ+: 0.80 cm3/  W/x,σ−: 0.93 cm3/  W/y,σ+: 16.72 cm3/  W/y,σ−: 16.72 cm3/  Ixy: 0.00 cm4/  i/x / i/y: 3.20 / 39.30 mm  Ядро X (− / +): −20.27 / +20.27 mm  Ядро Y (− / +): −1.13 / +0.97 mm  Cr.sec area: 824.90 mm2/  Weight: 2.227 kg/m  Perimeter Out: 443.78 mm  Cir.Circle: ∅ 152.60 mm" (MTEXT 291BD) runs into INSERT 2925A  at -211.21,240.00
+  TEXT-OVERLAP    "0.254" (INSERT 2A04F, inside a block) runs into LWPOLYLINE AE6A  at 20.64,21.18
+  TEXT-OVERLAP    "0.254" (INSERT 2A04F, inside a block) runs into LINE 485  at 4.12,21.18
+  TEXT-OVERLAP    "0.254" (INSERT 2A04F, inside a block) runs into LINE 485  at -4.12,25.84
+  TEXT-OVERLAP    "7.62±0.1" (INSERT 2A04F, inside a block) runs into INSERT 2A04F  at 46.64,-10.76
+  TEXT-OVERLAP    "8.89±0.1" (INSERT 2A04F, inside a block) runs into INSERT 2A04F  at 46.55,20.55
+  TEXT-OVERLAP    "0.317" (INSERT 2A04F, inside a block) runs into INSERT 2A37C  at 30.13,17.06
+  TEXT-OVERLAP    "[3.18 mm]" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at 10.12,-10.51
+  TEXT-OVERLAP    "[6.35 mm]" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -10.94,-17.00
+  TEXT-OVERLAP    "0.375"" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -11.67,-19.62
+  TEXT-OVERLAP    "[9.53 mm]" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -11.67,-22.80
+  TEXT-OVERLAP    "0.5"" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -10.73,-25.54
+  TEXT-OVERLAP    "[12.70 mm]" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -10.73,-28.72
+  TEXT-OVERLAP    "0.625"" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -12.20,-31.01
+  TEXT-OVERLAP    "[15.88 mm]" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -12.20,-34.20
+  TEXT-OVERLAP    "0.75"" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -11.46,-36.48
+  TEXT-OVERLAP    "[19.05 mm]" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -11.46,-39.67
+  TEXT-OVERLAP    "0.875"" (INSERT 2A37C, inside a block) runs into INSERT 2A37C  at -12.41,-42.49
+  TEXT-OVERLAP    "drawing units of measurement mm" (INSERT 2A37C, inside a block) runs into INSERT 2A04F  at 63.53,16.35
+  TEXT-OVERLAP    "F/1≤0.2 MM" (INSERT 2A39A, inside a block) runs into LINE 47E  at 48.89,10.35
+  TEXT-OVERLAP    "F/2≤0.2 MM" (INSERT 2A39A, inside a block) runs into LINE 47E  at 41.78,13.24
+  TEXT-OVERLAP    "1.6" (TEXT AFF1) runs into MTEXT AFF0  at 203.61,36.84
+  TEXT-OVERLAP    "ANSI H35.2(M)" (TEXT B4A4) runs into MTEXT 2506E  at 306.55,45.82
+  TEXT-OVERLAP    "b" (TEXT B4A8) runs into TEXT B4A9  at 231.70,15.63
+  TEXT-OVERLAP    "Perimeter Out  (mm)" (TEXT B4A9) runs into LINE B48C  at 247.36,15.48
+  TEXT-OVERLAP    "824.90" (TEXT B4BC) runs into MTEXT B4B8  at 272.18,24.13
+
+TOLERANCES vs ANSI H35.2-2024 (information; circumscribing circle under 10 in assumed)
+  R0.254    drawing ±-      H35.2 T11.13 ±0.4   (29B59)
+  R0.508    drawing ±-      H35.2 T11.13 ±0.4   (29EBF)
+  R1.016    drawing ±-      H35.2 T11.13 ±0.4   (29B48)
+  R2.54     drawing ±-      H35.2 T11.13 ±0.4   (29BFE)
+  R3.175    drawing ±-      H35.2 T11.13 ±0.4   (29BBC)
+  R3.429    drawing ±-      H35.2 T11.13 ±0.4   (29BDC)
+  R4.191    drawing ±-      H35.2 T11.13 ±0.4   (29BEE)
+  R7.62     drawing ±-      H35.2 T11.13 ±0.77   (29BCC)
+  7.62      drawing ±0.1    H35.2 T11.2 metal ±0.21, space(col.4) ±0.36   (298ED)
+  8.89      drawing ±0.1    H35.2 T11.2 metal ±0.21, space(col.4) ±0.36   (2994D)
+  15.367    drawing ±0.2    H35.2 T11.2 metal ±0.23, space(col.4) ±0.41   (29580)
+  19.685    drawing ±0.15   H35.2 T11.2 metal ±0.26, space(col.4) ±0.46   (2A12C)
+  20.447    drawing ±0.1    H35.2 T11.2 metal ±0.26, space(col.4) ±0.46   (2978A)
+  21.717    drawing ±0.2    H35.2 T11.2 metal ±0.26, space(col.4) ±0.46   (297A2)
+  27.813    drawing ±0.2    H35.2 T11.2 metal ±0.31, space(col.4) ±0.54   (297BA)
+  46.991    drawing ±0.2    H35.2 T11.2 metal ±0.36, space(col.4) ±0.61   (299FB)
+  152.4     drawing ±0.3    H35.2 T11.2 metal ±1.12, space(col.4) ±1.38   (299A6)

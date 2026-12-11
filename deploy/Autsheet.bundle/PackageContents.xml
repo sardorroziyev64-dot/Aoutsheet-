@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0"
+                    AutodeskProduct="AutoCAD"
+                    ProductType="Application"
+                    Name="Autsheet"
+                    AppVersion="0.7.7"
+                    Description="Build and check A3 drawing sheets for OPC.67 aluminum profiles."
+                    Author="Autsheet"
+                    ProductCode="{6499469D-4F48-4450-B513-63582E9E13F7}"
+                    UpgradeCode="{5B443F58-D514-4C90-AE3C-DA21B0CBE2C4}">
+  <CompanyDetails Name="Autsheet" />
+
+  <!-- AutoCAD 2021, 2022, 2023, 2024 (R24.0–R24.3, .NET Framework 4.8) -->
+  <Components Description="Autsheet for AutoCAD 2021-2024">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0" SeriesMax="R24.3" />
+    <ComponentEntry AppName="Autsheet"
+                    ModuleName="./Contents/0.7.7/2021-2024/Autsheet.dll"
+                    AppDescription="Autsheet drawing sheet checker"
+                    LoadOnAutoCADStartup="True" />
+  </Components>
+
+  <!-- AutoCAD 2025, 2026 (R25.0–R25.1, .NET 8) -->
+  <Components Description="Autsheet for AutoCAD 2025-2026">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R25.0" SeriesMax="R25.1" />
+    <ComponentEntry AppName="Autsheet"
+                    ModuleName="./Contents/0.7.7/2025-2026/Autsheet.dll"
+                    AppDescription="Autsheet drawing sheet checker"
+                    LoadOnAutoCADStartup="True" />
+  </Components>
+</ApplicationPackage>

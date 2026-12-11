@@ -1,0 +1,51 @@
+# Autsheet 0.6.0
+
+AutoCAD plug-in that checks and cleans OPC.67 profile drawing sheets in the archive house style
+(aligned text, S-Skal-5 on layer Dimensions, sheet drawn 1:1 in paper mm in Model space).
+Separate from Jarvis. Builds for AutoCAD 2021-2024 (net48) and 2025-2026 (net8.0-windows).
+
+## Commands
+| Command | What it does |
+|---|---|
+| `ASSHEET` | Select an OPC.67 profile to build and dimension an editable A3 sheet. |
+| `ASCHECK` | Reports problems. Changes nothing. |
+| `ASFIX` | Fixes what it can and lists the rest in the report (no marks are drawn). One `UNDO` reverts it. |
+| `AS` | Shortcut for `ASFIX`. |
+| `ASCLEAR` | Deletes red flag circles left by versions before 0.4.0. |
+| `ASMATE` | In an assembly drawing: pick a profile block, lists the profiles touching it (for the Detail A M 1:1 view). |
+
+Report: `<drawing name>-Autsheet.txt` next to the drawing.
+
+## Build a profile sheet
+
+1. Open the profile catalogue or assembly and run `ASSHEET`. Select a profile block insert.
+2. Press Enter for the suggested main scale, or enter another scale that fits. CP009 defaults to its archived 4:1 main view and A0001 to 6:1. Other profiles start at 2:1 when space permits. The solid silhouette is 1:1.
+3. For CP009, select **Archive** to include its original 1:1 installed section and six dimensions. **Current** or **File** uses the parts in a selected assembly. **Skip** leaves this space free. An SR base supports an optional 4:1 feature window.
+4. Enter a designer name if desired. Autsheet adds native dimensions to the main view. For the matching CP009 contour at 4:1 the archive supplies eleven linear dimensions, one hook angle, seven radius callouts, the datums and the three geometric controls. At other scales and on other profiles, Autsheet measures the section geometry for nominal sizes. It groups repeated radii, measures gaps and material thickness separately, and lists feature witnesses that still need manual placement when a view is crowded.
+5. Run `ASCHECK` to review the sheet or `AS` to apply the existing cleanup rules, then use `SAVEAS` or `PLOT`.
+
+Select the off-sheet profile and open AutoCAD **Properties** to see the catalogue attributes. Autsheet copies the native block, hatch, outline, and attribute references. The insert and its separate property summary use the source insert layer (AL-Profile for CP009). Attribute references keep their source layer and visibility. The summary sits 8 mm to the left of the reference circle, measured from the laid-out text. Stored catalogue values take precedence in the summary. Additional section properties come from the measured outline and openings.
+
+The sheet title uses the project's 6063-T6 grade when the catalogue material is generic aluminum. The copied block retains the catalogue's original material value. CP009 tolerances and datum controls come from its matched archive sheet. Geometric detection alone produces nominal dimensions. The existing ANSI comparison report uses the house rounding to 0.01 mm.
+
+## Checks (user's settings, agreed 2026-12-10)
+- Crossing dimension strokes and collinear overlaps between different dimensions are reported by `ASCHECK`. The check allows endpoint contacts.
+- Text clearance: dimension/annotation text must not touch, and stay at least 1 mm from, lines and other text (dimension lines, outlines, GD&T frames, datum symbols, blocks; AutoCAD centre marks are ignored because radius text sits on their lines in the archive sheets). ASFIX tries moving dimension text 2-8 mm (radius text up to 15 mm outward along its leader), in up to 3 passes; a move is kept only if the text is clear and its lines cross the outline no more than before.
+- All other text (title block, notes, fields, text inside blocks): must not run into lines or other text. ASFIX narrows an overflowing single-line text (width factor down to 0.6) or lowers a multi-line text (to 75 % height), otherwise moves it; text inside blocks is reported only. Hatch outlines (e.g. the filled 1:1 profile) count as lines. A dimension's own lines must not run through its text.
+- Repeated radii: the same radius dimensioned more than once in a view becomes one "nX R...". ASFIX keeps the copy whose leader stays outside the profile (if its longer "nX" text cannot be cleared, the next copy is tried) and erases the rest.
+- Duplicate sizes: two linear dimensions in the same view measuring the same two levels. ASFIX keeps the toleranced one.
+- Assembly detail (1:1, also dimensions inside a Detail A block): sizes repeating a toleranced or 1 mm-and-over main-view size must be reference `*` without tolerance. ASFIX changes them.
+- R0.254 markers: every unspecified-radius corner in the main view has a circle of the same radius on layer Lines; no stray small circles. ASFIX adds/erases.
+- Radius leaders must point toward the arc centre (reported only).
+- Tolerances listed against ANSI H35.2-2024 Table 11.2 (columns 2 and 4, circumscribing circle under 10 in) and Table 11.13 (radii), mm rounded up to 0.01. Information only.
+
+## Build and install
+
+For the compiled release, extract the **Autsheet.bundle** folder from `Autsheet-0.6.0.zip` into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
+
+For a source build, run the following commands from the source folder.
+```
+powershell -ExecutionPolicy Bypass -File deploy\build.ps1
+powershell -ExecutionPolicy Bypass -File deploy\install.ps1
+```
+Restart AutoCAD to load the installed version.
