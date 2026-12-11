@@ -1,10 +1,6 @@
-# Build output
+# Compiler intermediate output (rebuilt by deploy/build.ps1)
 src/**/bin/
 src/**/obj/
-dist/
-# Generated sheets and packaged releases
-output/
-release/
 # AutoCAD lock and backup files
 *.dwl
 *.dwl2

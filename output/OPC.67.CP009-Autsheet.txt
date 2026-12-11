@@ -1,0 +1,25 @@
+﻿Autsheet ASCHECK  2026-12-11 10:04  D:\claude\Autsheet\output\OPC.67.CP009.dwg
+Main view: DIMLFAC 0.25 (scale 4:1), 36 dimensions, 27 annotation texts checked, clearance 1 mm
+
+FOUND (0)
+
+ANSI H35.2-2024 table lookups (information; circumscribing circle under 10 in assumed).
+House display rounds converted values upward to 0.01 mm. For enclosed cavities, select column 4 using the perpendicular opening per Table 11.2 note 8 and check the corner minimum. Open gaps depend on the witness distance from the leg base.
+  R0.225    drawing ±-      H35.2 T11.13 no tabulated band; agree tolerance   (904)
+  R0.3      drawing ±-      H35.2 T11.13 no tabulated band; agree tolerance   (916)
+  R0.317    drawing ±-      H35.2 T11.13 no tabulated band; agree tolerance   (90D)
+  R0.635    drawing ±-      H35.2 T11.13 ±0.4 (house rounding)   (8FB)
+  1         drawing ±0.15   H35.2 T11.2 lookup at this nominal: metal ±0.16, column 4 ±0.26   (874)
+  1.242     drawing ±0.15   H35.2 T11.2 lookup at this nominal: metal ±0.16, column 4 ±0.26   (882)
+  R1.5      drawing ±-      H35.2 T11.13 ±0.4 (house rounding)   (8F2)
+  1.7       drawing ±0.15   H35.2 T11.2 lookup at this nominal: metal ±0.16, column 4 ±0.26   (866)
+  1.7       drawing ±0.15   H35.2 T11.2 lookup at this nominal: metal ±0.16, column 4 ±0.26   (89D)
+  R3.38     drawing ±-      H35.2 T11.13 ±0.4 (house rounding)   (8E9)
+  4.445     drawing ±0.3    H35.2 T11.2 lookup at this nominal: metal ±0.18, column 4 ±0.31   (857)
+  R5.08     drawing ±-      H35.2 T11.13 ±0.51 (house rounding)   (8E0)
+  7.145     drawing ±0.36   H35.2 T11.2 lookup at this nominal: metal ±0.21, column 4 ±0.36   (84A)
+  8.054     drawing ±0.2    H35.2 T11.2 lookup at this nominal: metal ±0.21, column 4 ±0.36   (8AB)
+  10.16     drawing ±0.2    H35.2 T11.2 lookup at this nominal: metal ±0.21, column 4 ±0.36   (8C5)
+  12.7      drawing ±0.2    H35.2 T11.2 lookup at this nominal: metal ±0.23, column 4 ±0.41   (8B8)
+  24.13     drawing ±0.25   H35.2 T11.2 lookup at this nominal: metal ±0.26, column 4 ±0.46   (890)
+  48.894    drawing ±0.36   H35.2 T11.2 lookup at this nominal: metal ±0.36, column 4 ±0.61   (83D)
