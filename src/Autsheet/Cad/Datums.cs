@@ -78,6 +78,41 @@ namespace Autsheet.Cad
             }
             else notes.Add("No pair of long opposite outer walls: no flatness/parallelism datums.");
 
+            // every straight edge of the section (all loops), for telling a feature of size from a size between points
+            var edges = new List<Seg>();
+            foreach (var loop in geometry.Loops)
+            {
+                int m = loop.NumberOfVertices;
+                for (int i = 0; i < m; i++)
+                {
+                    if (!loop.Closed && i == m - 1) continue;
+                    if (Math.Abs(loop.GetBulgeAt(i)) > 1e-9) continue;
+                    edges.Add(new Seg(Map(loop.GetPoint2dAt(i)), Map(loop.GetPoint2dAt((i + 1) % m))));
+                }
+            }
+            // A feature of size (ASME Y14.5): the size runs between two parallel faces that stand square to it and
+            // look at each other across it. A size between leg tips or corners is not one and cannot be a datum.
+            bool OfSize(RotatedDimension d, bool horizontal)
+            {
+                Seg? Face(Point3d q)
+                {
+                    var p = new P(q.X, q.Y);
+                    foreach (var e in edges)
+                    {
+                        var v = e.B - e.A; double len = v.Len;
+                        if (len < 2) continue;
+                        bool square = horizontal ? Math.Abs(v.X) < 1e-4 * len : Math.Abs(v.Y) < 1e-4 * len;
+                        if (square && Geo.PtSeg(p, e) < tolPos) return e;
+                    }
+                    return null;
+                }
+                var f1 = Face(d.XLine1Point); var f2 = Face(d.XLine2Point);
+                if (!f1.HasValue || !f2.HasValue) return false;
+                double Lo(Seg e) => horizontal ? Math.Min(e.A.Y, e.B.Y) : Math.Min(e.A.X, e.B.X);
+                double Hi(Seg e) => horizontal ? Math.Max(e.A.Y, e.B.Y) : Math.Max(e.A.X, e.B.X);
+                return Math.Min(Hi(f1.Value), Hi(f2.Value)) - Math.Max(Lo(f1.Value), Lo(f2.Value)) >= 1;
+            }
+
             // centred inner features of size -> position to the overall width (C) / height (D)
             var dims = ms.Cast<ObjectId>().Select(id => tr.GetObject(id, OpenMode.ForRead) as RotatedDimension).Where(d => d != null).ToList();
             foreach (bool horizontal in new[] { true, false })
@@ -89,15 +124,16 @@ namespace Autsheet.Cad
                     && Math.Abs((U(d.XLine1Point) + U(d.XLine2Point)) / 2 - c0) < tolPos);
                 var inner = dims.Where(d => Along(d) && d != overall && Math.Abs(U(d.XLine1Point) - U(d.XLine2Point)) > 2
                         && Math.Abs(U(d.XLine1Point) - U(d.XLine2Point)) < full - tolPos
-                        && Math.Abs((U(d.XLine1Point) + U(d.XLine2Point)) / 2 - c0) < tolPos)
+                        && Math.Abs((U(d.XLine1Point) + U(d.XLine2Point)) / 2 - c0) < tolPos && OfSize(d, horizontal))
                     .OrderByDescending(d => Math.Abs(U(d.XLine1Point) - U(d.XLine2Point))).FirstOrDefault();
-                if (overall == null || inner == null) continue;
+                if (overall == null || inner == null || !OfSize(overall, horizontal)) continue;
                 string letter = horizontal ? "C" : "D";
-                if (!DatumOnDimension(db, tr, ms, scene, letter, overall, horizontal, new P(c0, 0)))
-                { notes.Add($"Datum {letter}: no clear place on the overall {(horizontal ? "width" : "height")}; add by hand."); continue; }
-                notes.Add(FrameOnDimension(db, tr, ms, scene, inner, horizontal, "{\\Fgdt;j}%%v" + Checks.F(Tol) + "%%v" + letter)
+                // the frame first: a datum that no control refers to would be wrong, so no frame, no datum
+                if (!FrameOnDimension(db, tr, ms, scene, inner, horizontal, "{\\Fgdt;j}%%v" + Checks.F(Tol) + "%%v" + letter))
+                { notes.Add($"Position to {letter}: no clear place by the {Checks.F(inner.Measurement)} size; add it and datum {letter} by hand."); continue; }
+                notes.Add(DatumOnDimension(db, tr, ms, scene, letter, overall, horizontal, new P(c0, 0))
                     ? $"Position {Checks.F(Tol)} to {letter} on the centred {Checks.F(inner.Measurement)} size."
-                    : $"Position to {letter}: no clear place by the {Checks.F(inner.Measurement)} size; add by hand.");
+                    : $"Datum {letter}: no clear place on the overall {(horizontal ? "width" : "height")}; add by hand (the position frame refers to it).");
             }
             return string.Join(" ", notes);
 
@@ -292,12 +328,12 @@ namespace Autsheet.Cad
                 if (horizontal)
                 {
                     double y = line.Y - off - h / 2; double y2 = line.Y + off + h / 2 + Ansi.Text + 1;
-                    foreach (double dx in new[] { 0.0, -w, w, -2 * w, 2 * w }) { cands.Add(new P(tp.X + dx, y)); cands.Add(new P(tp.X + dx, y2)); }
+                    foreach (double dx in new[] { 0.0 }) { cands.Add(new P(tp.X + dx, y)); cands.Add(new P(tp.X + dx, y2)); }
                 }
                 else
                 {
                     double x = line.X + off + w / 2; double x2 = line.X - off - w / 2 - Ansi.Text - 1;
-                    foreach (double dy in new[] { 0.0, -h - 3, h + 3, -2 * h - 6, 2 * h + 6 }) { cands.Add(new P(x, tp.Y + dy)); cands.Add(new P(x2, tp.Y + dy)); }
+                    foreach (double dy in new[] { 0.0 }) { cands.Add(new P(x, tp.Y + dy)); cands.Add(new P(x2, tp.Y + dy)); }
                 }
             foreach (var c in cands)
             {
