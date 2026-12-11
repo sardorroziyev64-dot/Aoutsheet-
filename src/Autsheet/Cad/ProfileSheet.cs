@@ -190,6 +190,12 @@ namespace Autsheet.Cad
                 // already shows are skipped, so only its missing sizes and radii are added.
                 var dimensions = ProfileDimensions.Render(db, tr, ms, geometry, mainCentre, scale);
                 dimensionStatus = (dimensionStatus.Length == 0 ? "" : dimensionStatus + " ") + dimensions.Summary;
+                // J0010 style: datum A on the base and parallelism to A on the top face. The CP009 archive
+                // set brings its own datums and controls, so only sheets without any are given them.
+                if (!ms.Cast<ObjectId>().Any(id => id.ObjectClass.IsDerivedFrom(Autodesk.AutoCAD.Runtime.RXObject.GetClass(typeof(FeatureControlFrame)))))
+                    dimensionStatus += " " + Datums.Render(db, tr, ms, geometry, mainCentre, scale);
+                var angles = Angles.Render(db, tr, ms, geometry, mainCentre, scale);
+                if (angles.Length > 0) dimensionStatus += " " + angles;
                 if (dimensions.Unplaced.Count > 0)
                     dimensionStatus += "\nReview these measurements:\n" + string.Join("\n", dimensions.Unplaced);
                 if (scaleField != null)

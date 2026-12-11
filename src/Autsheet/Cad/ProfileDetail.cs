@@ -159,6 +159,7 @@ namespace Autsheet.Cad
                             DrawEdges(outputTr, target, neighbour, crop, 1, false);
                         }
                         DrawEdges(outputTr, target, subject, crop, 1, true);
+                        if (installedCut) LocationDims(outputTr, target, subject, related.Where(n => IsProfile(n.Name) && n.Bounds.Touches(crop)).ToList(), crop);
                         bool changed = !(assemblyDb == profileDb && picked.BlockTableRecord == occurrence.Definition)
                             && !SameContour(reference, raw, intrinsic);
                         var names = direct.Select(n => n.Name).Where(n => !string.IsNullOrWhiteSpace(n))
@@ -615,6 +616,103 @@ namespace Autsheet.Cad
         {
             target.AppendEntity(e); tr.AddNewlyCreatedDBObject(e, true);
             e.Layer = layer; e.LineWeight = weight;
+        }
+
+        /// <summary>Sizes that locate the picked profile between the profiles round it: for every neighbouring profile in
+        /// the detail, the gap (or face offset) to it across X and across Y, measured between parallel straight faces.</summary>
+        static void LocationDims(Transaction tr, BlockTableRecord target, Part subject, List<Part> others, Box crop)
+        {
+            var db = target.Database;
+            var layers = (LayerTable)tr.GetObject(db.LayerTableId, OpenMode.ForRead);
+            string layer = layers.Has("Dimensions") ? "Dimensions" : "0";
+            List<Seg> Faces(Part part, bool vertical)
+            {
+                var list = new List<Seg>();
+                foreach (var e in part.Edges)
+                {
+                    if (!Clip(e, crop, out var c)) continue;
+                    double len = P.Dist(c.A, c.B);
+                    if (len < 1.5) continue;
+                    if (vertical ? Math.Abs(c.B.X - c.A.X) < 1e-4 * len : Math.Abs(c.B.Y - c.A.Y) < 1e-4 * len) list.Add(c);
+                }
+                return list;
+            }
+            P Out(P p) => PaperCentre + (p - crop.Mid);
+            var done = new HashSet<string>();
+            // every line in the detail, in sheet coordinates, for keeping size text clear of the sections
+            var strokes = new List<Seg>();
+            foreach (var part in others.Concat(new[] { subject }))
+                foreach (var e in part.Edges)
+                    if (Clip(e, crop, out var c)) strokes.Add(new Seg(Out(c.A), Out(c.B)));
+            var texts = new List<Box>();
+            var window = Box.At(PaperCentre, crop.Width, crop.Height);
+            double h = Ansi.Text;
+            bool Clear(Box t) => t.X0 >= window.X0 && t.X1 <= window.X1 && t.Y0 >= window.Y0 && t.Y1 <= window.Y1
+                && !texts.Any(o => o.Touches(t)) && !strokes.Any(sg => Clip(sg, t, out _));
+            foreach (bool vertical in new[] { true, false })     // vertical faces give a size across X, horizontal faces across Y
+            {
+                var mine = Faces(subject, vertical);
+                foreach (var other in others)
+                {
+                    double bestScore = double.MaxValue; Seg bs = default, bo = default; double bestD = 0;
+                    foreach (var f in mine)
+                        foreach (var g in Faces(other, vertical))
+                        {
+                            double d = vertical ? Math.Abs(f.A.X - g.A.X) : Math.Abs(f.A.Y - g.A.Y);
+                            if (d < .05 || d > 20) continue;
+                            Range(f, g, vertical, out double lo, out double hi);
+                            if (hi - lo < .5) continue;                        // only faces that look at each other across a gap
+                            double score = d;
+                            if (score < bestScore) { bestScore = score; bs = f; bo = g; bestD = d; }
+                        }
+                    if (bestScore == double.MaxValue) continue;
+                    string label = Checks.F(bestD);
+                    if (!done.Add((vertical ? "X" : "Y") + label)) continue;
+                    double u1 = vertical ? bs.A.X : bs.A.Y, u2 = vertical ? bo.A.X : bo.A.Y;   // measured coordinate of each face
+                    Range(bs, bo, vertical, out double lo2, out double hi2);
+                    double min = Math.Min(Lo(bs, vertical), Lo(bo, vertical)), max = Math.Max(Hi(bs, vertical), Hi(bo, vertical));
+                    // where the dimension line runs (across the faces' length), nearest first
+                    var lanes = new List<double>();
+                    if (hi2 > lo2) lanes.Add((lo2 + hi2) / 2);
+                    foreach (double k in new[] { 4.0, 7, 10, 13, 16, 20 }) { lanes.Add(max + k); lanes.Add(min - k); }
+                    double tw = label.Length * .75 * h + 1, th = h + 1;
+                    double uMid = (u1 + u2) / 2, uLo = Math.Min(u1, u2), uHi = Math.Max(u1, u2);
+                    var along = new List<double> { uMid };
+                    foreach (double k in new[] { 2.0, 5, 8, 12 }) { along.Add(uHi + k + (vertical ? tw : th) / 2); along.Add(uLo - k - (vertical ? tw : th) / 2); }
+                    P? lineAt = null, textAt = null;
+                    foreach (double lane in lanes)
+                    {
+                        foreach (double u in along)
+                        {
+                            if (u == uMid && uHi - uLo < (vertical ? tw : th) + 2 * Ansi.Arrow) continue;   // no room between the arrows
+                            P tLocal = vertical ? new P(u, lane + th / 2 + .5) : new P(lane - th / 2 - .5, u);
+                            P t = Out(tLocal);
+                            var box = vertical ? Box.At(t, tw, th) : Box.At(t, th, tw);
+                            if (!Clear(box)) continue;
+                            texts.Add(box); textAt = t; lineAt = Out(vertical ? new P(uMid, lane) : new P(lane, uMid));
+                            break;
+                        }
+                        if (textAt.HasValue) break;
+                    }
+                    if (!textAt.HasValue) continue;     // no clear place for this size in the detail
+                    P a = Out(vertical ? new P(u1, (Lo(bs, true) + Hi(bs, true)) / 2) : new P((Lo(bs, false) + Hi(bs, false)) / 2, u1));
+                    P b = Out(vertical ? new P(u2, (Lo(bo, true) + Hi(bo, true)) / 2) : new P((Lo(bo, false) + Hi(bo, false)) / 2, u2));
+                    if (hi2 > lo2)
+                    {
+                        double mid = (lo2 + hi2) / 2;
+                        a = Out(vertical ? new P(u1, mid) : new P(mid, u1)); b = Out(vertical ? new P(u2, mid) : new P(mid, u2));
+                    }
+                    var dim = new RotatedDimension(vertical ? 0 : Math.PI / 2, new Point3d(a.X, a.Y, 0), new Point3d(b.X, b.Y, 0),
+                        new Point3d(lineAt.Value.X, lineAt.Value.Y, 0), label, db.Dimstyle);
+                    Insert(tr, target, dim, layer, LineWeight.ByLayer);
+                    dim.Dimtmove = 0;
+                    dim.TextPosition = new Point3d(textAt.Value.X, textAt.Value.Y, 0);
+                }
+            }
+            double Lo(Seg x, bool v) => v ? Math.Min(x.A.Y, x.B.Y) : Math.Min(x.A.X, x.B.X);
+            double Hi(Seg x, bool v) => v ? Math.Max(x.A.Y, x.B.Y) : Math.Max(x.A.X, x.B.X);
+            void Range(Seg f, Seg g, bool v, out double lo, out double hi) { lo = Math.Max(Lo(f, v), Lo(g, v)); hi = Math.Min(Hi(f, v), Hi(g, v)); }
+            P Mid(Seg x) => new P((x.A.X + x.B.X) / 2, (x.A.Y + x.B.Y) / 2);
         }
 
         static void Caption(Transaction tr, BlockTableRecord target, string title, string description)

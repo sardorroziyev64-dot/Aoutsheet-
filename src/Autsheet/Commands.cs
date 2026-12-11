@@ -153,10 +153,22 @@ namespace Autsheet
                         TryMoveText(s, tr, dim.Id, out var swung, reduceHits: true))
                         done.Add(new Issue { Kind = "DIM-LINE", Id = dim.Id, Msg = $"\"{dim.Shown}\" ({dim.Handle}) crossed another dimension", Fix = swung });
 
+                // a radius arrow that does not touch its arc (text swung past the end of the arc): bring it back onto the arc
+                var offArc = new List<Issue>();
+                foreach (var dim in s.Dims.Where(x => !x.InBlock).ToList())
+                    if (tr.GetObject(dim.Id, OpenMode.ForRead) is RadialDimension rad && !ArrowOnOutline(s, dim.Id, rad))
+                    {
+                        var issue = new Issue { Kind = "RADIUS-ARROW", Id = dim.Id, At = Sheet.Pt(rad.ChordPoint),
+                            Msg = $"\"{dim.Shown}\" ({dim.Handle}) arrow points off its arc" };
+                        Fallback = true;
+                        if (TryMoveText(s, tr, dim.Id, out var back)) { issue.Fix = back; done.Add(issue); } else offArc.Add(issue);
+                        Fallback = false;
+                    }
+
                 foreach (var i in Checks.TextOverlaps(s))         // overflowing single-line text: squeeze it to fit its cell
                     if (Squeeze(s, tr, i.Id, out var how) || TryMoveText(s, tr, i.Id, out how)) { i.Fix = how; done.Add(i); }
 
-                var left = Checks.Clearance(s).Concat(Checks.TextOverlaps(s)).Concat(Checks.DimensionLines(s)).Concat(Checks.LeaderDirections(s)).ToList();
+                var left = Checks.Clearance(s).Concat(Checks.TextOverlaps(s)).Concat(Checks.DimensionLines(s)).Concat(Checks.LeaderDirections(s)).Concat(offArc).ToList();
                 Report(doc, "ASFIX", s, lfac, left, done);
                 tr.Commit();
             }
@@ -402,6 +414,7 @@ namespace Autsheet
                     if (!(d is RadialDimension)) d.Dimtmove = 1;
                     SetText(d, orig + new Vector3d(o.X, o.Y, 0));
                     d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
+                    if (d is RadialDimension onArc && !ArrowOnOutline(s, id, onArc)) continue;   // the arrow must touch its own arc
                     if (Clean(s, id, baseCross)) { how = $"text moved {Checks.F(o.Len)} mm"; return true; }
                     if (d is RadialDimension && !reduceHits && Fallback)
                     {
@@ -454,6 +467,14 @@ namespace Autsheet
 
         /// <summary>Put dimension text at p. A radius dimension is rebuilt by AutoCAD from its arrow point and leader
         /// length on regeneration, so those follow the text: the arrow sits on the arc in the text's direction.</summary>
+        /// <summary>A radius arrow points at the arc it measures: its tip lies on a line of the drawing (not this dimension's own).
+        /// Moving the text round the centre past the end of the arc would leave the arrow pointing at empty space.</summary>
+        static bool ArrowOnOutline(Sheet s, ObjectId id, RadialDimension rd)
+        {
+            var tip = Sheet.Pt(rd.ChordPoint);
+            return s.Segs.Any(g => g.Src != id && Geo.PtSeg(tip, g.S) < .1);
+        }
+
         static void SetText(Dimension d, Point3d p)
         {
             if (d is RadialDimension rd)

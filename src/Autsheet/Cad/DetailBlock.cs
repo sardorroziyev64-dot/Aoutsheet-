@@ -53,7 +53,12 @@ namespace Autsheet.Cad
             var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
             var ids = new ObjectIdCollection();
             foreach (ObjectId id in ms)
-                if (tr.GetObject(id, OpenMode.ForRead) is Entity e && !e.IsErased && Tagged(e)) ids.Add(id);
+                if (tr.GetObject(id, OpenMode.ForRead) is Entity e && !e.IsErased && Tagged(e))
+                {
+                    if (e is Dimension)                 // sizes stay outside the block, like the caption, so they can be edited
+                    { e.UpgradeOpen(); e.XData = new ResultBuffer(new TypedValue((int)DxfCode.ExtendedDataRegAppName, App)); continue; }
+                    ids.Add(id);
+                }
             if (ids.Count == 0) return 0;
 
             var bt = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForWrite);
