@@ -62,6 +62,18 @@ namespace Autsheet
                     s.Texts.RemoveAll(t => t.Src == i.Id); s.Segs.RemoveAll(g => g.Src == i.Id); s.Dims.RemoveAll(d => d.Id == i.Id);
                     e.Erase(); i.Fix = "erased"; done.Add(i);
                 }
+                foreach (var i in Checks.ClosedLoops(s))
+                {
+                    var d = (Dimension)tr.GetObject(i.Id, OpenMode.ForWrite);
+                    var t = d.DimensionText ?? "";
+                    d.DimensionText = Ansi.Reference(t.Length == 0 ? "<>*" : t.Contains("<>") ? t.Replace("<>", "<>*") : t + "*");
+                    d.Dimtol = false;
+                    if (d.Dimclrt.ColorIndex == 1) d.Dimclrt = Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci, 7);
+                    d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
+                    var info = s.Dims.FirstOrDefault(x => x.Id == i.Id);
+                    if (info != null) { info.Starred = true; info.HasTol = false; info.Text = d.DimensionText; }
+                    i.Fix = "shown as reference (in parentheses), tolerance removed"; done.Add(i);
+                }
                 foreach (var (i, drop) in Checks.RepeatedRadii(s))
                 {
                     // candidates in preference order; take the first whose "nX" text is clear (or can be moved clear)

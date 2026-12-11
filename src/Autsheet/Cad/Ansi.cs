@@ -54,6 +54,12 @@ namespace Autsheet.Cad
             return BareScale.IsMatch(s) ? BareScale.Replace(s, "SCALE $1:$2") : s;
         }
 
+        static readonly Regex LegendRx = new Regex(@"Dimensions\s+for\s+reference\s*([-–—])\s*\*", RegexOptions.IgnoreCase);
+
+        /// <summary>The template's reference legend still shows the old "*" mark; ASME Y14.5 uses parentheses.</summary>
+        public static string Legend(string s) =>
+            string.IsNullOrEmpty(s) ? s : LegendRx.Replace(s, m => "Reference dimensions " + m.Groups[1].Value + " ( )");
+
         /// <summary>Final pass over the model space of a finished sheet.</summary>
         public static void Sheet(Transaction tr, BlockTableRecord ms)
         {
@@ -65,8 +71,15 @@ namespace Autsheet.Cad
                 var block = (BlockTableRecord)tr.GetObject(bid, OpenMode.ForRead);
                 if (block.IsLayout || block.IsFromExternalReference) continue;
                 foreach (ObjectId id in block)
-                    if (tr.GetObject(id, OpenMode.ForRead) is DBText rt && WholeLabel.IsMatch(rt.TextString))
-                    { rt.UpgradeOpen(); rt.TextString = ScaleText(rt.TextString); if (!rt.IsDefaultAlignment) rt.AdjustAlignment(ms.Database); }
+                {
+                    var o = tr.GetObject(id, OpenMode.ForRead);
+                    if (o is DBText rt && (WholeLabel.IsMatch(rt.TextString) || Legend(rt.TextString) != rt.TextString))
+                    {
+                        rt.UpgradeOpen(); rt.TextString = Legend(WholeLabel.IsMatch(rt.TextString) ? ScaleText(rt.TextString) : rt.TextString);
+                        if (!rt.IsDefaultAlignment) rt.AdjustAlignment(ms.Database);
+                    }
+                    else if (o is MText bm && Legend(bm.Contents) != bm.Contents) { bm.UpgradeOpen(); bm.Contents = Legend(bm.Contents); }
+                }
             }
 
             foreach (ObjectId id in ms)
@@ -81,13 +94,12 @@ namespace Autsheet.Cad
                     case Leader l:
                         l.UpgradeOpen(); l.Dimscale = 1; l.Dimasz = Arrow; break;
                     case DBText t:
-                        var s = ScaleText(t.TextString);
+                        var s = Legend(ScaleText(t.TextString));
                         if (s != t.TextString) { t.UpgradeOpen(); t.TextString = s; if (t.Height < Text) t.Height = Text; if (!t.IsDefaultAlignment) t.AdjustAlignment(ms.Database); }
                         break;
                     case MText m:
                         var c = m.Contents;
-                        var n = ScaleText(c).Replace("Dimensions for reference - *", "Reference dimensions - ( )")
-                                            .Replace("Dimensions for reference – *", "Reference dimensions – ( )");
+                        var n = Legend(ScaleText(c));
                         if (n != c) { m.UpgradeOpen(); m.Contents = n; }
                         break;
                 }

@@ -151,6 +151,58 @@ namespace Autsheet.Cad
             return res;
         }
 
+        // ---------- 2a. closed dimension chains (ASME Y14.5: no over-dimensioning) ----------
+
+        /// <summary>A size in one view that is also the sum of a chain of other sizes in the same
+        /// direction closes a loop. ASME Y14.5 allows only one of them without tolerance, shown as
+        /// reference in parentheses. Id = the size to show as reference.</summary>
+        public static List<Issue> ClosedLoops(Sheet s)
+        {
+            const double Snap = 0.01;   // drawing mm
+            var res = new List<Issue>();
+            var lin = s.Dims.Where(d => d.Kind == "LIN" && !d.InBlock && !d.InLegend && !d.Starred).ToList();
+            var broken = new HashSet<ObjectId>();
+            foreach (var view in lin.GroupBy(d => Math.Round(d.Lfac, 4)))
+                foreach (var whole in view.OrderByDescending(d => d.Value))
+                {
+                    if (broken.Contains(whole.Id)) continue;
+                    var ax = whole.Dir.Unit;
+                    (double Lo, double Hi) Span(DimInfo d)
+                    {
+                        double a = d.A.Dot(ax), b = d.B.Dot(ax);
+                        return (Math.Min(a, b), Math.Max(a, b));
+                    }
+                    var (lo, hi) = Span(whole);
+                    var parts = view.Where(d => d.Id != whole.Id && !broken.Contains(d.Id) && Geo.LineAngle(d.Dir, ax) < 0.5)
+                        .Select(d => (Dim: d, Span: Span(d)))
+                        .Where(p => p.Span.Hi - p.Span.Lo > Snap && p.Span.Lo > lo - Snap && p.Span.Hi < hi + Snap && p.Span.Hi - p.Span.Lo < hi - lo - Snap)
+                        .ToList();
+                    List<DimInfo> Chain(double from, int depth)
+                    {
+                        if (Math.Abs(from - hi) < Snap) return new List<DimInfo>();
+                        if (depth == 0) return null;
+                        foreach (var p in parts.Where(p => Math.Abs(p.Span.Lo - from) < Snap).OrderByDescending(p => p.Span.Hi))
+                        {
+                            var rest = Chain(p.Span.Hi, depth - 1);
+                            if (rest != null) { rest.Insert(0, p.Dim); return rest; }
+                        }
+                        return null;
+                    }
+                    var chain = Chain(lo, 8);
+                    if (chain == null || chain.Count < 2) continue;
+                    // Keep functional (toleranced) sizes: an untoleranced chain member becomes the reference;
+                    // otherwise the overall size does.
+                    var pick = whole.HasTol ? chain.Where(d => !d.HasTol).OrderBy(d => d.Value).FirstOrDefault() ?? whole : whole;
+                    broken.Add(pick.Id);
+                    res.Add(new Issue
+                    {
+                        Kind = "LOOP", Id = pick.Id, At = pick.TextPos,
+                        Msg = $"{whole.Shown} ({whole.Handle}) = {string.Join(" + ", chain.Select(d => d.Shown))} closes a dimension loop; show {pick.Shown} ({pick.Handle}) as reference"
+                    });
+                }
+            return res;
+        }
+
         /// <summary>How many times this entity's own lines cross other lines (outline, other dimensions).</summary>
         public static int Crossings(Sheet s, ObjectId id)
         {
@@ -332,6 +384,6 @@ namespace Autsheet.Cad
         }
 
         public static List<Issue> All(Sheet s, double lfac) =>
-            Clearance(s).Concat(TextOverlaps(s)).Concat(DimensionLines(s)).Concat(Duplicates(s)).Concat(RepeatedRadii(s).Select(x => x.Issue)).Concat(DetailStars(s, lfac)).Concat(Markers(s, lfac)).Concat(LeaderDirections(s)).ToList();
+            Clearance(s).Concat(TextOverlaps(s)).Concat(DimensionLines(s)).Concat(Duplicates(s)).Concat(ClosedLoops(s)).Concat(RepeatedRadii(s).Select(x => x.Issue)).Concat(DetailStars(s, lfac)).Concat(Markers(s, lfac)).Concat(LeaderDirections(s)).ToList();
     }
 }
