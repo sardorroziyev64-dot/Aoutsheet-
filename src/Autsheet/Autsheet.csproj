@@ -16,7 +16,7 @@
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <Version>0.8.1</Version>
+    <Version>0.8.2</Version>
     <AcadDir Condition="'$(AcadDir)' == ''">C:\Program Files\Autodesk\AutoCAD 2025</AcadDir>
   </PropertyGroup>
 

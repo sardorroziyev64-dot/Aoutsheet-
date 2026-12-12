@@ -185,13 +185,13 @@ namespace Autsheet.Cad
                 Ansi.SpaceLeftStack(tr, ms, lo.X);
                 // Automatic dimensions also run after the CP009 archive set: features the archive
                 // already shows are skipped, so only its missing sizes and radii are added.
+                // Datum A first, so that the sizes route around it (J0010 style; the CP009 archive brings its own).
+                string datumStatus = data.Art != Cp009 ? Datums.Base(db, tr, ms, geometry, mainCentre, scale) : "";
                 var dimensions = ProfileDimensions.Render(db, tr, ms, geometry, mainCentre, scale);
                 dimensionStatus = (dimensionStatus.Length == 0 ? "" : dimensionStatus + " ") + dimensions.Summary;
-                // J0010 style: datum A on the base and parallelism to A on the top face. The CP009 archive
-                // set brings its own datums and controls.
-                // (The template's own legend may hold tolerance frames, so it is not a sign of existing datums.)
+                // J0010 style: parallelism to A on the top face, after the sizes.
                 if (data.Art != Cp009)
-                    dimensionStatus += " " + Datums.Render(db, tr, ms, geometry, mainCentre, scale);
+                    dimensionStatus += "\n" + datumStatus + " " + Datums.Parallel(db, tr, ms, geometry, mainCentre, scale);
                 if (dimensions.Unplaced.Count > 0)
                     dimensionStatus += "\nReview these measurements:\n" + string.Join("\n", dimensions.Unplaced);
                 if (scaleField != null)

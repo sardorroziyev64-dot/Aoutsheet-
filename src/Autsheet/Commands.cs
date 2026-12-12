@@ -332,7 +332,11 @@ namespace Autsheet
         static bool CleanAt(Sheet s, ObjectId id, int baseCross)
         {
             foreach (var t in s.Texts.Where(t => t.Src == id && !t.InBlk))
+            {
                 if (Checks.Level(s, t, out _, overlapOnly: !t.Subject) != 0) return false;
+                // an Autsheet A3 sheet: moved text stays inside the drawing frame (20 mm left margin, 5 mm elsewhere)
+                if (s.GeneratedScale > 0 && t.Box.Corners().Any(c => c.X < 21 || c.X > 414 || c.Y < 6 || c.Y > 291)) return false;
+            }
             foreach (var g in s.Segs.Where(g => g.Src == id))       // its new leader/dimension lines keep 1 mm from other text
                 foreach (var t in s.Texts)
                     if (t.Src != id && t.Box.Grow(Settings.ClearanceMm).Hits(g.S)) return false;

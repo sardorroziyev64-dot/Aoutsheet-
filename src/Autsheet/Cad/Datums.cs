@@ -20,11 +20,12 @@ namespace Autsheet.Cad
 
         struct Face { public P A, B; public double Y, Len; }
 
-        public static string Render(Database db, Transaction tr, BlockTableRecord ms, ProfileGeometry geometry,
-            Point2d mainCentre, double scale)
+        /// <summary>Horizontal straight faces of the outer outline in sheet mm: material above (bottom) or below (top).</summary>
+        static bool Faces(ProfileGeometry geometry, Point2d mainCentre, double scale, out List<Face> bottom, out List<Face> top)
         {
+            bottom = new List<Face>(); top = new List<Face>();
             var outer = geometry.Loops.OrderByDescending(l => Math.Abs(l.Area)).FirstOrDefault();
-            if (outer == null) return "Datum A: no outline.";
+            if (outer == null) return false;
             var g = geometry.Bounds;
             var source = new P((g.MinPoint.X + g.MaxPoint.X) / 2, (g.MinPoint.Y + g.MaxPoint.Y) / 2);
             var centre = new P(mainCentre.X, mainCentre.Y);
@@ -39,7 +40,6 @@ namespace Autsheet.Cad
                 signed += a.X * b.Y - b.X * a.Y;
             }
             bool ccw = signed > 0;
-            var bottom = new List<Face>(); var top = new List<Face>();
             for (int i = 0; i < n; i++)
             {
                 if (Math.Abs(outer.GetBulgeAt(i)) > 1e-9) continue;
@@ -51,21 +51,35 @@ namespace Autsheet.Cad
                 var f = new Face { A = a.X < b.X ? a : b, B = a.X < b.X ? b : a, Y = a.Y, Len = len };
                 (down ? bottom : top).Add(f);
             }
+            return true;
+        }
+
+        /// <summary>Datum A on the base. Placed before the dimensions, so that they route around it.</summary>
+        public static string Base(Database db, Transaction tr, BlockTableRecord ms, ProfileGeometry geometry,
+            Point2d mainCentre, double scale)
+        {
+            if (!Faces(geometry, mainCentre, scale, out var bottom, out _)) return "Datum A: no outline.";
             if (bottom.Count == 0) return "Datum A: the profile has no flat base face; add datums by hand if needed.";
             // Datum A is the base the heights are measured from: the lowest flat, the longest of those.
             double lowest = bottom.Min(f => f.Y);
             var baseFace = bottom.Where(f => f.Y < lowest + .01).OrderByDescending(f => Math.Round(f.Len, 3)).First();
-
             var scene = Sheet.Read(tr, db);
-            string status = PlaceDatum(db, tr, ms, scene, baseFace)
-                ? "Datum A placed on the base face."
-                : "Datum A: no clear place found on the base face; add it by hand.";
-            if (top.Count == 0) return status + " No flat top face for a parallelism control.";
+            int conflicts = PlaceDatum(db, tr, ms, scene, baseFace);
+            return conflicts == 0 ? "Datum A placed on the base." :
+                $"Datum A placed on the base at the least crowded spot ({conflicts} contact(s) with other items; check it).";
+        }
+
+        /// <summary>Parallelism to A on the top face, after the dimensions.</summary>
+        public static string Parallel(Database db, Transaction tr, BlockTableRecord ms, ProfileGeometry geometry,
+            Point2d mainCentre, double scale)
+        {
+            if (!Faces(geometry, mainCentre, scale, out _, out var top) || top.Count == 0)
+                return "No flat top face for a parallelism control.";
             var topFace = top.OrderByDescending(f => Math.Round(f.Len, 3)).ThenByDescending(f => f.Y).First();
-            status += PlaceParallelism(db, tr, ms, scene, topFace)
-                ? $" Parallelism {Checks.F(Parallelism)} to A placed on the top face (check the value)."
-                : " Parallelism to A: no clear place found; add it by hand.";
-            return status;
+            var scene = Sheet.Read(tr, db);
+            return PlaceParallelism(db, tr, ms, scene, topFace)
+                ? $"Parallelism {Checks.F(Parallelism)} to A placed on the top face (check the value)."
+                : "Parallelism to A: no clear place found; add it by hand.";
         }
 
         // ---------- datum feature symbol ----------
@@ -99,7 +113,8 @@ namespace Autsheet.Cad
             return id;
         }
 
-        static bool PlaceDatum(Database db, Transaction tr, BlockTableRecord ms, Sheet scene, Face face)
+        /// <summary>Returns the number of contacts at the chosen spot (0 = clear), or -1 when none is inside the view.</summary>
+        static int PlaceDatum(Database db, Transaction tr, BlockTableRecord ms, Sheet scene, Face face)
         {
             var spots = new List<(P At, P? From)>();
             if (face.Len >= 6)   // the 6 mm box hangs under the face itself only where the face is wide enough
@@ -111,7 +126,9 @@ namespace Autsheet.Cad
                 spots.Add((face.B + X * reach, face.B + X * 1.5));
                 spots.Add((face.A - X * reach, face.A - X * 1.5));
             }
+            (P At, P? From, double Stem, List<Seg> Segs)? best = null; int bestConflicts = int.MaxValue;
             foreach (double stem in new[] { 6.0, 12, 18, 24 })
+            {
                 foreach (var (at, from) in spots)
                 {
                     var segs = new List<Seg>
@@ -123,31 +140,36 @@ namespace Autsheet.Cad
                         new Seg(at + new P(-3, -stem - 6), at + new P(-3, -stem))
                     };
                     var box = new Obb(at + new P(0, -stem - 3), X, 3, 3);
-                    if (!Clear(scene, segs, box)) continue;
+                    int conflicts = Conflicts(scene, segs, box);
                     if (from.HasValue)
                     {
                         // The extension line of the base may lie on the heights' own datum extension line
                         // (ASME: the symbol attaches to it); it must still not cross anything or touch text.
                         var ext = new Seg(from.Value, at + X * (at.X > face.B.X ? 2.5 : -2.5));
-                        if (!Inside(ext.A) || !Inside(ext.B)) continue;
-                        if (scene.Texts.Any(t => t.Box.Grow(Settings.ClearanceMm).Hits(ext))) continue;
-                        if (scene.Segs.Any(g => ProperCross(ext, g.S))) continue;
+                        if (!Inside(ext.A) || !Inside(ext.B)) conflicts += 100;
+                        conflicts += scene.Texts.Count(t => t.Box.Grow(Settings.ClearanceMm).Hits(ext));
+                        conflicts += scene.Segs.Count(g => ProperCross(ext, g.S));
                         segs.Add(ext);
                     }
-                    var br = new BlockReference(new Point3d(at.X, at.Y, 0), Symbol(db, tr, stem)) { Layer = Layer };
-                    br.SetDatabaseDefaults(db); br.Layer = Layer; br.ColorIndex = 3;   // J0010 draws datums green
-                    ms.AppendEntity(br); tr.AddNewlyCreatedDBObject(br, true);
-                    scene.Refresh(br, tr);
-                    if (from.HasValue)
-                    {
-                        var ext = new Line(new Point3d(from.Value.X, from.Value.Y, 0), new Point3d(segs.Last().B.X, segs.Last().B.Y, 0));
-                        ext.SetDatabaseDefaults(db); ext.Layer = Layer;
-                        ms.AppendEntity(ext); tr.AddNewlyCreatedDBObject(ext, true);
-                        scene.Refresh(ext, tr);
-                    }
-                    return true;
+                    if (conflicts < bestConflicts) { best = (at, from, stem, segs); bestConflicts = conflicts; }
+                    if (conflicts == 0) break;
                 }
-            return false;
+                if (bestConflicts == 0) break;
+            }
+            if (!best.HasValue || bestConflicts >= 100) return -1;
+            var (bat, bfrom, bstem, bsegs) = best.Value;
+            var br = new BlockReference(new Point3d(bat.X, bat.Y, 0), Symbol(db, tr, bstem)) { Layer = Layer };
+            br.SetDatabaseDefaults(db); br.Layer = Layer; br.ColorIndex = 3;   // J0010 draws datums green
+            ms.AppendEntity(br); tr.AddNewlyCreatedDBObject(br, true);
+            scene.Refresh(br, tr);
+            if (bfrom.HasValue)
+            {
+                var ext = new Line(new Point3d(bfrom.Value.X, bfrom.Value.Y, 0), new Point3d(bsegs.Last().B.X, bsegs.Last().B.Y, 0));
+                ext.SetDatabaseDefaults(db); ext.Layer = Layer;
+                ms.AppendEntity(ext); tr.AddNewlyCreatedDBObject(ext, true);
+                scene.Refresh(ext, tr);
+            }
+            return bestConflicts;
         }
 
         // ---------- parallelism control ----------
@@ -204,6 +226,27 @@ namespace Autsheet.Cad
         {
             var c = b.Corners();
             for (int i = 0; i < c.Length; i++) yield return new Seg(c[i], c[(i + 1) % c.Length]);
+        }
+
+        /// <summary>Contacts of a symbol: lines it crosses, text it touches, lines within 1 mm of its box
+        /// (100 when it leaves the view).</summary>
+        static int Conflicts(Sheet scene, List<Seg> lines, Obb box)
+        {
+            if (lines.Any(s => !Inside(s.A) || !Inside(s.B))) return 100;
+            var grown = box.Grow(Settings.ClearanceMm);
+            int n = 0;
+            foreach (var t in scene.Texts)
+            {
+                if (t.Box.Overlaps(grown)) n++;
+                var near = t.Box.Grow(Settings.ClearanceMm);
+                if (lines.Any(s => near.Hits(s))) n++;
+            }
+            foreach (var g in scene.Segs)
+            {
+                if (grown.Hits(g.S)) n++;
+                if (lines.Any(s => Crosses(s, g.S))) n++;
+            }
+            return n;
         }
 
         /// <summary>The new lines cross nothing and stay off text; the box keeps 1 mm from lines and text.</summary>

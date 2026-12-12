@@ -1,4 +1,4 @@
-# Autsheet 0.8.1
+# Autsheet 0.8.2
 
 AutoCAD plug-in that checks and cleans OPC.67 profile drawing sheets in the archive house style
 (aligned text, S-Skal-5 on layer Dimensions, sheet drawn 1:1 in paper mm in Model space).
@@ -47,7 +47,7 @@ The sheet title uses the project's 6063-T6 grade when the catalogue material is 
 
 ## Build and install
 
-For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.8.1 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
+For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.8.2 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
 
 To update from this repository without building, close AutoCAD and double-click `update-autsheet.bat` (it pulls the latest version and installs the DLLs in `dist\`).
 

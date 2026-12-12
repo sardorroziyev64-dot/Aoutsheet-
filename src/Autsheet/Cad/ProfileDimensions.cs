@@ -210,7 +210,9 @@ namespace Autsheet.Cad
             {
                 tracks.Add(feature); tracks.Add(feature+near*4); tracks.Add(feature-near*4);
             }
-            var offsets=f.Kind==ProfileFeatureKind.Overall ? new[]{16.0,23,9,30,37,44} : new[]{5.0,11,17,23,29,36,44,53};
+            // ASME Y14.2: the first dimension line 10 mm from the view, then 6 mm apart (rows and overall sizes).
+            var offsets=f.Kind==ProfileFeatureKind.Overall ? new[]{16.0,22,10,28,34,40,46} :
+                f.Kind==ProfileFeatureKind.Row ? new[]{10.0,16,22,28,34,40,46,52,58} : new[]{5.0,11,17,23,29,36,44,53};
             foreach(var gap in offsets)
                 foreach(var sign in new[]{near,-near}) tracks.Add(centre+sign*(extent+gap));
             foreach(double track in tracks)
