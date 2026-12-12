@@ -7,7 +7,7 @@ using Autsheet.Core;
 
 namespace Autsheet.Cad
 {
-    public enum ProfileFeatureKind { Overall, Wall, EnclosedOpening, OpenGap, Projection, Location, Radius, Diameter }
+    public enum ProfileFeatureKind { Overall, Wall, EnclosedOpening, OpenGap, Projection, Location, Radius, Diameter, Row }
     public enum ProfileFeatureAxis { Horizontal, Vertical, Aligned, Radial }
 
     public sealed class ProfileDimensionFeature

@@ -1,4 +1,4 @@
-# Autsheet 0.7.11
+# Autsheet 0.8.0
 
 AutoCAD plug-in that checks and cleans OPC.67 profile drawing sheets in the archive house style
 (aligned text, S-Skal-5 on layer Dimensions, sheet drawn 1:1 in paper mm in Model space).
@@ -22,8 +22,9 @@ Reports: `<drawing name>-Autsheet.txt` (ASCHECK/ASFIX) and, for a new sheet, `<d
 2. Press Enter for the suggested main scale, or enter another scale that fits. CP009 defaults to its archived 4:1 main view and A0001 to 6:1. Other profiles start at 2:1 when space permits. The solid silhouette is 1:1.
 3. For CP009, select **Archive** to include its original 1:1 installed section and six dimensions. **Current** or **File** uses the parts in a selected assembly. **Skip** leaves this space free. An SR base supports an optional 4:1 feature window.
 4. Enter a designer name if desired. Autsheet adds native dimensions to the main view. For the matching CP009 contour at 4:1 the archive supplies eleven linear dimensions, one hook angle, seven radius callouts, the datums and the three geometric controls. At other scales and on other profiles, Autsheet measures the section geometry for nominal sizes. It groups repeated radii, measures gaps and material thickness separately, and lists feature witnesses that still need manual placement when a view is crowded.
-5. On a new profile (not CP009), Autsheet adds datum A on the longest flat base face and a parallelism control `// 0.1 A` on the longest flat top face, each only where it finds a clear place. Check the 0.1 value. J0010's profile control is not added, because with ± sizes it would control the same surfaces twice (ASME Y14.5).
-6. ASFIX then runs by itself. Run `ASCHECK` to review the sheet or `AS` to apply the cleanup rules again, then use `SAVEAS` or `PLOT`.
+5. Then the J0010-style rows make the section complete (ASME Y14.5: every feature located): heights of every flat and corner level from datum A (the base), widths between mirrored faces of a symmetric section (positions from the left edge when it is not symmetric), and the angle of each slanted face ("nX" when several share it). Rounded corners are located at their virtual sharp. These sizes take the outer tracks; any that do not fit are listed in `-ASSHEET.txt`. Where a height or width also equals a chain of other sizes, ASFIX shows one of them as reference.
+6. On a new profile (not CP009), Autsheet adds datum A on the longest flat base face and a parallelism control `// 0.1 A` on the longest flat top face, each only where it finds a clear place. Check the 0.1 value. J0010's profile control is not added, because with ± sizes it would control the same surfaces twice (ASME Y14.5).
+7. ASFIX then runs by itself. Run `ASCHECK` to review the sheet or `AS` to apply the cleanup rules again, then use `SAVEAS` or `PLOT`.
 
 Select the off-sheet profile and open AutoCAD **Properties** to see the catalogue attributes. Autsheet copies the native block, hatch, outline, and attribute references. The insert and its separate property summary use the source insert layer (AL-Profile for CP009). Attribute references keep their source layer and visibility. The summary sits 8 mm to the left of the reference circle, measured from the laid-out text. Stored catalogue values take precedence in the summary. Additional section properties come from the measured outline and openings.
 
@@ -46,7 +47,7 @@ The sheet title uses the project's 6063-T6 grade when the catalogue material is 
 
 ## Build and install
 
-For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.7.11 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
+For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.8.0 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
 
 To update from this repository without building, close AutoCAD and double-click `update-autsheet.bat` (it pulls the latest version and installs the DLLs in `dist\`).
 

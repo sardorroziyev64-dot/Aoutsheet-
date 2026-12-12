@@ -82,6 +82,21 @@ namespace Autsheet.Cad
                 if (Place(db, tr, ms, scene, f, main)) { report.Placed++; continue; }
                 waiting.Add(f);
             }
+            // J0010-style rows: heights from datum A, widths between mirrored faces (or positions from the
+            // left edge) and face angles, so that every feature is located (ASME Y14.5). They are placed
+            // after the feature sizes and take the outer tracks.
+            foreach (var f in ProfileRows.Locations(geometry))
+            {
+                if (AlreadyShown(scene, f, main)) { report.Existing++; continue; }
+                if (Place(db, tr, ms, scene, f, main)) { report.Placed++; continue; }
+                waiting.Add(f);
+            }
+            foreach (var angle in ProfileRows.Angles(geometry))
+            {
+                if (PlaceAngle(db, tr, ms, scene, angle, main)) { report.Placed++; continue; }
+                report.Unplaced.Add(string.Format(CultureInfo.InvariantCulture, "Angle {0:0.##}° of {1} slanted face(s)",
+                    angle.Degrees, angle.Count));
+            }
             // Sizes that do not fit on the main view are listed for review; ASSHEET no longer
             // draws an automatic enlarged "Detail A M 4:1" window for them (user request, 0.6.2).
             foreach (var f in waiting)
@@ -189,7 +204,7 @@ namespace Autsheet.Cad
             double centre=view.Centre.Dot(n), feature=m.Dot(n);
             int near=feature>=centre?1:-1;
             var tracks=new List<double>();
-            if(f.Kind!=ProfileFeatureKind.Overall)
+            if(f.Kind!=ProfileFeatureKind.Overall && f.Kind!=ProfileFeatureKind.Row)
             {
                 tracks.Add(feature); tracks.Add(feature+near*4); tracks.Add(feature-near*4);
             }
@@ -269,23 +284,9 @@ namespace Autsheet.Cad
                 if(!Contains(view.Limit,pos.Custom?pos.Text:pos.Line)) continue;
                 PositionDimension(d,pos,b);
                 trial.Refresh(d,tr);
-                if(trial.Texts.Count==0 || trial.Texts.Any(t=>t.Box.Corners().Any(c=>!Contains(view.Limit,c)))) continue;
-                if(trial.Texts.Any(t=>Checks.Level(scene,t,out _)!=0 || Checks.Level(trial,t,out _)!=0)) continue;
-                if(trial.Segs.Any(s=>!Contains(view.Limit,s.S.A)||!Contains(view.Limit,s.S.B))) continue;
-                if(trial.Segs.Any(s=>scene.Texts.Any(t=>t.Box.Grow(Settings.ClearanceMm).Hits(s.S)))) continue;
                 if(d is RadialDimension r && P.Dist(Sheet.Pt(r.ChordPoint),b)>.01) continue;
-                int cross=0;
-                foreach(var s in trial.Segs)
-                {
-                    foreach(var t in scene.Segs)
-                    {
-                        if(t.MinX>s.MaxX+.001 || t.MaxX<s.MinX-.001 || t.MinY>s.MaxY+.001 || t.MaxY<s.MinY-.001) continue;
-                        if(dimensionIds.Contains(t.Src) && Checks.StrokeIntersection(s.S,t.S).HasValue)
-                        { cross=int.MaxValue; break; }
-                        if(ProperCross(s.S,t.S)) cross++;
-                    }
-                    if(cross>=bestCross) break;
-                }
+                // Location rows may cross the outline with their extension lines, never other dimensions.
+                int cross=Score(scene,trial,view,dimensionIds,bestCross);
                 if(cross<bestCross)
                 {
                     best=pos; bestCross=cross;
@@ -300,6 +301,97 @@ namespace Autsheet.Cad
                 (f.Kind==ProfileFeatureKind.Diameter?"DIA":"RAD"):"LIN", A=f.Kind==ProfileFeatureKind.Diameter?a*2-b:a,
                 B=b, Dir=Direction(f,a,b), Center=a, Value=f.Value });
             return true;
+        }
+
+        /// <summary>Number of outline crossings of a trial dimension, or int.MaxValue when it is not
+        /// allowed: outside the view area, text not clear, or crossing another dimension.</summary>
+        static int Score(Sheet scene, Sheet trial, View view, HashSet<ObjectId> dimensionIds, int bestCross)
+        {
+            if(trial.Texts.Count==0 || trial.Texts.Any(t=>t.Box.Corners().Any(c=>!Contains(view.Limit,c)))) return int.MaxValue;
+            if(trial.Texts.Any(t=>Checks.Level(scene,t,out _)!=0 || Checks.Level(trial,t,out _)!=0)) return int.MaxValue;
+            if(trial.Segs.Any(s=>!Contains(view.Limit,s.S.A)||!Contains(view.Limit,s.S.B))) return int.MaxValue;
+            if(trial.Segs.Any(s=>scene.Texts.Any(t=>t.Box.Grow(Settings.ClearanceMm).Hits(s.S)))) return int.MaxValue;
+            int cross=0;
+            foreach(var s in trial.Segs)
+            {
+                foreach(var t in scene.Segs)
+                {
+                    if(t.MinX>s.MaxX+.001 || t.MaxX<s.MinX-.001 || t.MinY>s.MaxY+.001 || t.MaxY<s.MinY-.001) continue;
+                    if(dimensionIds.Contains(t.Src) && Checks.StrokeIntersection(s.S,t.S).HasValue) return int.MaxValue;
+                    if(ProperCross(s.S,t.S)) cross++;
+                }
+                if(cross>=bestCross) return cross;
+            }
+            return cross;
+        }
+
+        /// <summary>Angle of slanted faces to the horizontal, measured on the void side of a face from one
+        /// of its ends: "nX" when several faces share it.</summary>
+        static bool PlaceAngle(Database db, Transaction tr, BlockTableRecord ms, Sheet scene, ProfileAngle angle, View view)
+        {
+            // already shown (e.g. the CP009 archive hook angle)
+            if(scene.Dims.Any(x=>!x.InBlock && x.Kind=="OTHER" && Math.Abs(x.Value*180/Math.PI-angle.Degrees)<.05)) return true;
+            string label=(angle.Count>1 ? angle.Count.ToString(CultureInfo.InvariantCulture)+"X " : "")+"<>";
+            var dimensionIds=new HashSet<ObjectId>(scene.Dims.Where(k=>!k.InBlock).Select(k=>k.Id));
+            var trial=new Sheet();
+            LineAngularDimension2 d=null;
+            (P V,P E,P H,double R)? best=null; int bestCross=int.MaxValue;
+            foreach(var face in angle.Faces.OrderByDescending(x=>x.A.GetDistanceTo(x.B)))
+            {
+                P a=view.Map(face.A), b=view.Map(face.B);
+                if(!Contains(view.Limit,a) || !Contains(view.Limit,b)) continue;
+                foreach(var (v,e) in new[]{(a,(b-a).Unit),(b,(a-b).Unit)})
+                    foreach(var h in new[]{X,X*-1})
+                    {
+                        if(e.Dot(h)<=0) continue;                          // the acute angle
+                        var bisector=(e+h).Unit;
+                        if(bisector.Dot(face.Void)<=0) continue;           // on the open side of the face
+                        foreach(double r in new[]{8.0,12,16,21,27})
+                        {
+                            if(d==null)
+                            {
+                                d=new LineAngularDimension2(Pt(v),Pt(v+e*10),Pt(v),Pt(v+h*10),Pt(v+bisector*r),label,db.Dimstyle);
+                                Style(db,d); ms.AppendEntity(d); tr.AddNewlyCreatedDBObject(d,true);
+                            }
+                            Set(d,v,e,h,bisector*r);
+                            trial.Refresh(d,tr);
+                            int cross=Score(scene,trial,view,dimensionIds,bestCross);
+                            if(cross<bestCross) { best=(v,e,h,r); bestCross=cross; if(cross==0) goto done; }
+                        }
+                    }
+            }
+            done:
+            if(!best.HasValue) { d?.Erase(); return false; }
+            var (bv,be,bh,br)=best.Value;
+            Set(d,bv,be,bh,(be+bh).Unit*br);
+            scene.Refresh(d,tr);
+            scene.Dims.Add(new DimInfo { Id=d.ObjectId, Lfac=1, Kind="OTHER", A=bv, B=bv, TextPos=Sheet.Pt(d.TextPosition),
+                Value=angle.Degrees*Math.PI/180 });
+            return true;
+        }
+
+        static void Set(LineAngularDimension2 d, P v, P e, P h, P arc)
+        {
+            // the defining lines run as far as the arc so its ends sit on extension lines
+            double reach=Math.Max(10,arc.Len+2);
+            d.XLine1Start=Pt(v); d.XLine1End=Pt(v+e*reach);
+            d.XLine2Start=Pt(v); d.XLine2End=Pt(v+h*reach);
+            d.ArcPoint=Pt(v+arc);
+            d.UsingDefaultTextPosition=true;
+            d.RecomputeDimensionBlock(true);
+        }
+
+        static void Style(Database db, Dimension dim)
+        {
+            dim.SetDatabaseDefaults(db);
+            dim.DimensionStyle=db.Dimstyle;
+            dim.Layer="Dimensions"; dim.ColorIndex=256;
+            dim.Dimsah=false; dim.Dimblk=ObjectId.Null; dim.Dimblk1=ObjectId.Null; dim.Dimblk2=ObjectId.Null;
+            dim.Dimclrt=Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci,7);
+            dim.Dimtol=false; dim.Dimlim=false; dim.Dimalt=false; dim.Dimpost="";
+            dim.Dimadec=2; dim.Dimazin=2;   // 45° and 37.5°, no trailing zeros (ASME)
+            dim.DimfxlenOn=false; dim.Dimtad=1; dim.Dimgap=1; dim.Dimcen=0;
+            Ansi.Style(dim);
         }
 
         static bool ProperCross(Seg a, Seg b)
