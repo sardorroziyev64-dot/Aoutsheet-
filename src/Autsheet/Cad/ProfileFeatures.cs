@@ -398,8 +398,15 @@ namespace Autsheet.Cad
                     string otherFamily=other.Family.StartsWith("void ",StringComparison.Ordinal)?"void":other.Family;
                     if(other.Kind!=item.Kind || other.Axis!=item.Axis || otherFamily!=family ||
                         Math.Abs(other.Value-item.Value)>Repeat || other.Tapered!=item.Tapered) return false;
-                    if(item.Axis==ProfileFeatureAxis.Aligned && Math.Abs(Cross((item.B-item.A).Unit,(other.B-other.A).Unit))>Parallel)
-                        return false;
+                    // Mirror images (left and right legs of a symmetric profile) are the same feature:
+                    // one "nX" callout, not "2X" on each side.
+                    if(item.Axis==ProfileFeatureAxis.Aligned)
+                    {
+                        P u=(item.B-item.A).Unit, v=(other.B-other.A).Unit;
+                        bool parallel=Math.Abs(Cross(u,v))<=Parallel;
+                        bool mirrored=Math.Abs(Math.Abs(u.X)-Math.Abs(v.X))<=1e-6 && Math.Abs(Math.Abs(u.Y)-Math.Abs(v.Y))<=1e-6;
+                        if(!parallel && !mirrored) return false;
+                    }
                     return item.Kind!=ProfileFeatureKind.Location || item.Family=="face pitch";
                 }
                 var group=groups.FirstOrDefault(g=>Same(g[0]));

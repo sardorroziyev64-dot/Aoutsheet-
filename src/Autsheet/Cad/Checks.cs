@@ -151,6 +151,30 @@ namespace Autsheet.Cad
             return res;
         }
 
+        // ---------- 1b. dimension format (ASME Y14.5) ----------
+
+        static readonly System.Text.RegularExpressions.Regex SplitNumber = new System.Text.RegularExpressions.Regex(@"\d[ ,]\d{3}(?!\d)");
+
+        /// <summary>Extension lines cut to a fixed length (they must reach the feature), more than three
+        /// decimals, a decimal separator other than a point, and hand-typed values that look broken.</summary>
+        public static List<Issue> Format(Sheet s)
+        {
+            var res = new List<Issue>();
+            foreach (var d in s.Dims.Where(x => !x.InBlock && !x.InLegend))
+            {
+                var what = new List<string>();
+                if (d.FixedExtension) what.Add("fixed-length extension lines that may not reach the feature");
+                if (d.Decimals > 3) what.Add(d.Decimals + " decimals");
+                if (d.Separator != '.' && d.Separator != '\0') what.Add("decimal separator '" + d.Separator + "'");
+                if (what.Count > 0)
+                    res.Add(new Issue { Kind = "FORMAT", Id = d.Id, At = d.TextPos, Msg = $"{d.Shown} ({d.Handle}): {string.Join(", ", what)}" });
+                else if (SplitNumber.IsMatch(d.Text ?? ""))
+                    res.Add(new Issue { Kind = "TYPED-VALUE", Id = d.Id, At = d.TextPos,
+                        Msg = $"\"{d.Text}\" ({d.Handle}) is typed text with a space or comma inside a number; retype it as <> so AutoCAD measures it" });
+            }
+            return res;
+        }
+
         // ---------- 2a. closed dimension chains (ASME Y14.5: no over-dimensioning) ----------
 
         /// <summary>A size in one view that is also the sum of a chain of other sizes in the same
@@ -384,6 +408,6 @@ namespace Autsheet.Cad
         }
 
         public static List<Issue> All(Sheet s, double lfac) =>
-            Clearance(s).Concat(TextOverlaps(s)).Concat(DimensionLines(s)).Concat(Duplicates(s)).Concat(ClosedLoops(s)).Concat(RepeatedRadii(s).Select(x => x.Issue)).Concat(DetailStars(s, lfac)).Concat(Markers(s, lfac)).Concat(LeaderDirections(s)).ToList();
+            Clearance(s).Concat(TextOverlaps(s)).Concat(DimensionLines(s)).Concat(Format(s)).Concat(Duplicates(s)).Concat(ClosedLoops(s)).Concat(RepeatedRadii(s).Select(x => x.Issue)).Concat(DetailStars(s, lfac)).Concat(Markers(s, lfac)).Concat(LeaderDirections(s)).ToList();
     }
 }

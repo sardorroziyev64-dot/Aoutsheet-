@@ -174,7 +174,7 @@ namespace Autsheet.Cad
                 db.Dimstyle = dimstyles["S-Skal-5"];
                 db.SetDimstyleData((DimStyleTableRecord)tr.GetObject(db.Dimstyle, OpenMode.ForRead));
                 db.Dimlfac = 1 / scale; db.Dimscale = .7; db.Dimtxt = 4; db.Dimtxsty = style;
-                db.Dimasz = 1.5; db.DimfxlenOn = true; db.Dimfxlen = 5;
+                db.Dimasz = 1.5; db.DimfxlenOn = false;
                 db.Dimexe = 1; db.Dimexo = .625; db.Dimgap = .625;
                 db.Clayer = layers["Dimensions"]; db.Insunits = UnitsValue.Millimeters;
                 Ansi.Style(db);
@@ -204,7 +204,16 @@ namespace Autsheet.Cad
                     // ASME Y14.3: third-angle projection symbol at the right end of the scale cell.
                     if (!double.IsInfinity(cellEdge))
                     {
-                        Ansi.ThirdAngleSymbol(tr, ms, cellEdge - 1.5, (bounds.MinPoint.Y + bounds.MaxPoint.Y) / 2, scaleField.Layer);
+                        // Centre the symbol between the cell's own top and bottom lines and keep it 1 mm clear of them.
+                        double x = cellEdge - 6;
+                        var rows = title.OfType<Line>().Where(line => Math.Abs(line.EndPoint.Y - line.StartPoint.Y) < .01 &&
+                            Math.Min(line.StartPoint.X, line.EndPoint.X) <= x && Math.Max(line.StartPoint.X, line.EndPoint.X) >= x)
+                            .Select(line => line.StartPoint.Y).ToList();
+                        double textMid = (bounds.MinPoint.Y + bounds.MaxPoint.Y) / 2;
+                        double top = rows.Where(y => y > textMid).DefaultIfEmpty(textMid + 4).Min();
+                        double bottom = rows.Where(y => y < textMid).DefaultIfEmpty(textMid - 4).Max();
+                        double size = Math.Max(2, Math.Min(4, top - bottom - 2 * Settings.ClearanceMm));
+                        Ansi.ThirdAngleSymbol(tr, ms, cellEdge - 1.5, (top + bottom) / 2, scaleField.Layer, size);
                         cellEdge -= 13;
                     }
                     if (bounds.MaxPoint.X > cellEdge - 1)

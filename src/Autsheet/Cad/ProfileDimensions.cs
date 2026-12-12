@@ -167,7 +167,7 @@ namespace Autsheet.Cad
                 dim.Dimclrt=Autodesk.AutoCAD.Colors.Color.FromColorIndex(Autodesk.AutoCAD.Colors.ColorMethod.ByAci,1);
             }
             dim.Dimalt=false; dim.Dimpost=""; dim.Dimexo=.625; dim.Dimexe=1;
-            dim.DimfxlenOn=true; dim.Dimfxlen=5;
+            dim.DimfxlenOn=false;   // ASME: extension lines run from 1.5 mm off the feature to past the dimension line
             dim.Dimtad=1; dim.Dimgap=1; dim.Dimcen=0;
             Ansi.Style(dim);   // ASME Y14.5/Y14.2 sizes and unidirectional text
             return dim;

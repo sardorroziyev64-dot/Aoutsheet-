@@ -56,6 +56,16 @@ namespace Autsheet
                 var ms = (BlockTableRecord)tr.GetObject(SymbolUtilityServices.GetBlockModelSpaceId(db), OpenMode.ForWrite);
                 var done = new List<Issue>();
 
+                foreach (var i in Checks.Format(s).Where(x => x.Kind == "FORMAT"))
+                {
+                    var d = (Dimension)tr.GetObject(i.Id, OpenMode.ForWrite);
+                    d.DimfxlenOn = false; d.Dimdsep = '.';
+                    if (d.Dimdec > 3) d.Dimdec = 3;
+                    d.RecomputeDimensionBlock(true); s.Refresh(d, tr);
+                    var info = s.Dims.FirstOrDefault(x => x.Id == i.Id);
+                    if (info != null) { info.FixedExtension = false; info.Decimals = d.Dimdec; info.Separator = '.'; }
+                    i.Fix = "extension lines reach the feature, 3 decimals at most, point as decimal separator"; done.Add(i);
+                }
                 foreach (var i in Checks.Duplicates(s))
                 {
                     var e = (Entity)tr.GetObject(i.Id, OpenMode.ForWrite);
@@ -145,7 +155,7 @@ namespace Autsheet
                 foreach (var i in Checks.TextOverlaps(s))         // overflowing single-line text: squeeze it to fit its cell
                     if (Squeeze(s, tr, i.Id, out var how) || TryMoveText(s, tr, i.Id, out how)) { i.Fix = how; done.Add(i); }
 
-                var left = Checks.Clearance(s).Concat(Checks.TextOverlaps(s)).Concat(Checks.DimensionLines(s)).Concat(Checks.LeaderDirections(s)).ToList();
+                var left = Checks.Clearance(s).Concat(Checks.TextOverlaps(s)).Concat(Checks.DimensionLines(s)).Concat(Checks.Format(s)).Concat(Checks.ClosedLoops(s)).Concat(Checks.LeaderDirections(s)).ToList();
                 Report(doc, "ASFIX", s, lfac, left, done);
                 tr.Commit();
             }

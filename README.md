@@ -1,4 +1,4 @@
-# Autsheet 0.7.9
+# Autsheet 0.7.10
 
 AutoCAD plug-in that checks and cleans OPC.67 profile drawing sheets in the archive house style
 (aligned text, S-Skal-5 on layer Dimensions, sheet drawn 1:1 in paper mm in Model space).
@@ -35,6 +35,8 @@ The sheet title uses the project's 6063-T6 grade when the catalogue material is 
 - All other text (title block, notes, fields, text inside blocks): must not run into lines or other text. ASFIX narrows an overflowing single-line text (width factor down to 0.6) or lowers a multi-line text (to 75 % height), otherwise moves it; text inside blocks is reported only. Hatch outlines (e.g. the filled 1:1 profile) count as lines. A dimension's own lines must not run through its text.
 - Repeated radii: the same radius dimensioned more than once in a view becomes one "nX R...". ASFIX keeps the copy whose leader stays outside the profile (if its longer "nX" text cannot be cleared, the next copy is tried) and erases the rest.
 - Duplicate sizes: two linear dimensions in the same view measuring the same two levels. ASFIX keeps the toleranced one.
+- Dimension format (ASME Y14.5): extension lines must run from the feature to past the dimension line (no fixed-length stubs), at most 3 decimals, a point as decimal separator. ASFIX corrects them. Typed values with a space or comma inside a number (e.g. "(0 253)") are reported for retyping.
+- Mirrored slanted features (left and right legs of a symmetric profile) get one "nX" callout instead of "2X" on each side.
 - Closed dimension loops (ASME Y14.5 over-dimensioning): a size that equals a chain of other sizes in the same direction. ASFIX shows one of them as reference in parentheses without tolerance: an untoleranced chain size if the overall size is toleranced, otherwise the overall size.
 - The template's legend "Dimensions for reference - *" is rewritten as "Reference dimensions - ( )" to match the parentheses ASME uses.
 - Assembly detail (1:1, also dimensions inside a Detail A block): sizes repeating a toleranced or 1 mm-and-over main-view size must be reference `*` without tolerance. ASFIX changes them.
@@ -44,7 +46,9 @@ The sheet title uses the project's 6063-T6 grade when the catalogue material is 
 
 ## Build and install
 
-For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.7.9 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
+For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.7.10 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
+
+To update from this repository without building, close AutoCAD and double-click `update-autsheet.bat` (it pulls the latest version and installs the DLLs in `dist\`).
 
 For a source build, run the following commands from the source folder.
 ```

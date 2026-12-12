@@ -17,13 +17,15 @@ namespace Autsheet.Cad
         public static void Style(Database db)
         {
             db.Dimscale = 1; db.Dimtxt = Text; db.Dimasz = Arrow; db.Dimexo = ExtensionGap; db.Dimexe = ExtensionPast;
-            db.Dimgap = TextGap; db.Dimtfac = 1; db.Dimtih = true; db.Dimtoh = true; db.Dimtad = 0; db.Dimjust = 0;
+            db.Dimgap = TextGap; db.Dimtfac = 1; db.DimfxlenOn = false; db.Dimdsep = '.'; db.Dimtih = true; db.Dimtoh = true; db.Dimtad = 0; db.Dimjust = 0;
         }
 
         public static void Style(Dimension d)
         {
             d.Dimscale = 1; d.Dimtxt = Text; d.Dimasz = Arrow; d.Dimexo = ExtensionGap; d.Dimexe = ExtensionPast;
             d.Dimgap = TextGap; d.Dimtfac = 1;
+            d.DimfxlenOn = false; d.Dimdsep = '.';
+            if (d.Dimdec > 3) d.Dimdec = 3;
             // Unidirectional: all dimension text reads from the bottom of the sheet, centred in the dimension line.
             d.Dimtih = true; d.Dimtoh = true; d.Dimtad = 0; d.Dimjust = 0;
             d.Dimsah = false; d.Dimblk = ObjectId.Null; d.Dimblk1 = ObjectId.Null; d.Dimblk2 = ObjectId.Null;
@@ -129,9 +131,9 @@ namespace Autsheet.Cad
 
         /// <summary>ASME Y14.3 third-angle projection symbol: end view circles on the left,
         /// truncated cone on the right with its small end toward the circles.</summary>
-        public static void ThirdAngleSymbol(Transaction tr, BlockTableRecord ms, double right, double centreY, string layer)
+        public static void ThirdAngleSymbol(Transaction tr, BlockTableRecord ms, double right, double centreY, string layer, double d = 4)
         {
-            const double d = 4;                      // large diameter
+            // d = large diameter; the symbol is 11 mm wide at d = 4 and keeps its proportions
             double cx = right - 11 + d / 2;
             void Add(Entity e) { ms.AppendEntity(e); tr.AddNewlyCreatedDBObject(e, true); e.Layer = layer; }
             Add(new Circle(new Point3d(cx, centreY, 0), Vector3d.ZAxis, d / 2));

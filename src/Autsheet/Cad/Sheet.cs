@@ -39,6 +39,9 @@ namespace Autsheet.Cad
         public bool HasTol, Starred, InBlock, InLegend;
         public P A, B, Dir, TextPos, Center;
         public double Radius;             // drawing units, radial dims only
+        public bool FixedExtension;       // DIMFXLON: extension lines cut to a fixed length
+        public int Decimals;              // DIMDEC
+        public char Separator;            // DIMDSEP
     }
 
     public class ArcInfo
@@ -354,6 +357,7 @@ namespace Autsheet.Cad
         {
             var di = new DimInfo { Id = d.ObjectId, Handle = d.Handle.ToString(), Lfac = d.Dimlfac == 0 ? 1 : d.Dimlfac, Text = d.DimensionText ?? "" };
             di.InBlock = xf.HasValue;
+            di.FixedExtension = d.DimfxlenOn; di.Decimals = d.Dimdec; di.Separator = d.Dimdsep;
             di.InLegend = block != null && (block.Equals("линейуа", StringComparison.OrdinalIgnoreCase)
                 || block.StartsWith("линейк", StringComparison.OrdinalIgnoreCase)
                 || block.Equals("TRANSVERSE CONVEXITY AND CONCAVITY", StringComparison.OrdinalIgnoreCase));
