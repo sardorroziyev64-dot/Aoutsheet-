@@ -85,7 +85,9 @@ namespace Autsheet.Cad
             // J0010-style rows: heights from datum A, widths between mirrored faces (or positions from the
             // left edge) and face angles, so that every feature is located (ASME Y14.5). They are placed
             // after the feature sizes and take the outer tracks.
-            foreach (var f in ProfileRows.Locations(geometry))
+            // Shortest first, so each longer size sits outside the shorter ones and no extension line
+            // crosses a dimension line of the same stack.
+            foreach (var f in ProfileRows.Locations(geometry).OrderBy(x => x.Axis).ThenBy(x => x.Value))
             {
                 if (AlreadyShown(scene, f, main)) { report.Existing++; continue; }
                 if (Place(db, tr, ms, scene, f, main)) { report.Placed++; continue; }
@@ -285,8 +287,10 @@ namespace Autsheet.Cad
                 PositionDimension(d,pos,b);
                 trial.Refresh(d,tr);
                 if(d is RadialDimension r && P.Dist(Sheet.Pt(r.ChordPoint),b)>.01) continue;
-                // Location rows may cross the outline with their extension lines, never other dimensions.
-                int cross=Score(scene,trial,view,dimensionIds,bestCross);
+                // Location rows may cross the outline with their extension lines, and (ASME Y14.2) other
+                // extension lines; a baseline stack shares its datum extension line. Never a dimension line.
+                P? own=f.Kind==ProfileFeatureKind.Row ? Direction(f,view.Map(f.A),b) : (P?)null;
+                int cross=Score(scene,trial,view,dimensionIds,bestCross,own);
                 if(cross<bestCross)
                 {
                     best=pos; bestCross=cross;
@@ -305,8 +309,12 @@ namespace Autsheet.Cad
 
         /// <summary>Number of outline crossings of a trial dimension, or int.MaxValue when it is not
         /// allowed: outside the view area, text not clear, or crossing another dimension.</summary>
-        static int Score(Sheet scene, Sheet trial, View view, HashSet<ObjectId> dimensionIds, int bestCross)
+        static int Score(Sheet scene, Sheet trial, View view, HashSet<ObjectId> dimensionIds, int bestCross, P? own=null)
         {
+            Dictionary<ObjectId,P> linear=null;
+            if(own.HasValue)
+                linear=scene.Dims.Where(k=>!k.InBlock && k.Kind=="LIN").GroupBy(k=>k.Id).ToDictionary(g=>g.Key,g=>g.First().Dir);
+            bool Extension(Seg g, P along) => Math.Abs((g.B-g.A).Unit.Dot(along.Unit))<.01 && (g.B-g.A).Len>.3;
             if(trial.Texts.Count==0 || trial.Texts.Any(t=>t.Box.Corners().Any(c=>!Contains(view.Limit,c)))) return int.MaxValue;
             if(trial.Texts.Any(t=>Checks.Level(scene,t,out _)!=0 || Checks.Level(trial,t,out _)!=0)) return int.MaxValue;
             if(trial.Segs.Any(s=>!Contains(view.Limit,s.S.A)||!Contains(view.Limit,s.S.B))) return int.MaxValue;
@@ -317,7 +325,11 @@ namespace Autsheet.Cad
                 foreach(var t in scene.Segs)
                 {
                     if(t.MinX>s.MaxX+.001 || t.MaxX<s.MinX-.001 || t.MinY>s.MaxY+.001 || t.MaxY<s.MinY-.001) continue;
-                    if(dimensionIds.Contains(t.Src) && Checks.StrokeIntersection(s.S,t.S).HasValue) return int.MaxValue;
+                    if(dimensionIds.Contains(t.Src) && Checks.StrokeIntersection(s.S,t.S).HasValue)
+                    {
+                        if(own.HasValue && linear.TryGetValue(t.Src,out var dir) && Extension(s.S,own.Value) && Extension(t.S,dir)) continue;
+                        return int.MaxValue;
+                    }
                     if(ProperCross(s.S,t.S)) cross++;
                 }
                 if(cross>=bestCross) return cross;

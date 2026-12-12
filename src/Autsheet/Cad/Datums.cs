@@ -45,13 +45,16 @@ namespace Autsheet.Cad
                 if (Math.Abs(outer.GetBulgeAt(i)) > 1e-9) continue;
                 P a = Map(outer.GetPoint2dAt(i)), b = Map(outer.GetPoint2dAt((i + 1) % n));
                 double len = P.Dist(a, b);
-                if (len < 4 || Math.Abs(b.Y - a.Y) > 1e-6 * len) continue;      // horizontal faces of 4 drawing mm or more
+                // horizontal faces of 1 drawing mm or more: a short foot carries the datum on its extension line
+                if (len < 1 || Math.Abs(b.Y - a.Y) > 1e-6 * len) continue;
                 bool down = (b.X > a.X) == ccw;
                 var f = new Face { A = a.X < b.X ? a : b, B = a.X < b.X ? b : a, Y = a.Y, Len = len };
                 (down ? bottom : top).Add(f);
             }
             if (bottom.Count == 0) return "Datum A: the profile has no flat base face; add datums by hand if needed.";
-            var baseFace = bottom.OrderByDescending(f => Math.Round(f.Len, 3)).ThenBy(f => f.Y).First();
+            // Datum A is the base the heights are measured from: the lowest flat, the longest of those.
+            double lowest = bottom.Min(f => f.Y);
+            var baseFace = bottom.Where(f => f.Y < lowest + .01).OrderByDescending(f => Math.Round(f.Len, 3)).First();
 
             var scene = Sheet.Read(tr, db);
             string status = PlaceDatum(db, tr, ms, scene, baseFace)
@@ -99,10 +102,11 @@ namespace Autsheet.Cad
         static bool PlaceDatum(Database db, Transaction tr, BlockTableRecord ms, Sheet scene, Face face)
         {
             var spots = new List<(P At, P? From)>();
-            foreach (double t in new[] { .5, .35, .65, .2, .8, .1, .9 })
-                spots.Add((face.A + (face.B - face.A) * t, null));
+            if (face.Len >= 6)   // the 6 mm box hangs under the face itself only where the face is wide enough
+                foreach (double t in new[] { .5, .35, .65, .2, .8, .1, .9 })
+                    spots.Add((face.A + (face.B - face.A) * t, null));
             // or on an extension line of the base, beyond either end (1.5 mm gap from the outline)
-            foreach (double reach in new[] { 6.0, 10, 14 })
+            foreach (double reach in new[] { 6.0, 10, 14, 20, 26 })
             {
                 spots.Add((face.B + X * reach, face.B + X * 1.5));
                 spots.Add((face.A - X * reach, face.A - X * 1.5));
@@ -118,9 +122,18 @@ namespace Autsheet.Cad
                         new Seg(at + new P(3, -stem - 6), at + new P(-3, -stem - 6)),
                         new Seg(at + new P(-3, -stem - 6), at + new P(-3, -stem))
                     };
-                    if (from.HasValue) segs.Add(new Seg(from.Value, at + X * (at.X > face.B.X ? 2.5 : -2.5)));
                     var box = new Obb(at + new P(0, -stem - 3), X, 3, 3);
                     if (!Clear(scene, segs, box)) continue;
+                    if (from.HasValue)
+                    {
+                        // The extension line of the base may lie on the heights' own datum extension line
+                        // (ASME: the symbol attaches to it); it must still not cross anything or touch text.
+                        var ext = new Seg(from.Value, at + X * (at.X > face.B.X ? 2.5 : -2.5));
+                        if (!Inside(ext.A) || !Inside(ext.B)) continue;
+                        if (scene.Texts.Any(t => t.Box.Grow(Settings.ClearanceMm).Hits(ext))) continue;
+                        if (scene.Segs.Any(g => ProperCross(ext, g.S))) continue;
+                        segs.Add(ext);
+                    }
                     var br = new BlockReference(new Point3d(at.X, at.Y, 0), Symbol(db, tr, stem)) { Layer = Layer };
                     br.SetDatabaseDefaults(db); br.Layer = Layer; br.ColorIndex = 3;   // J0010 draws datums green
                     ms.AppendEntity(br); tr.AddNewlyCreatedDBObject(br, true);
@@ -229,6 +242,16 @@ namespace Autsheet.Cad
                 return Math.Abs(z.X * u.Unit.Y - z.Y * u.Unit.X) < .3 && Overlap1D(a, b, u.Unit) > .05;   // runs along it
             double t = (z.X * v.Y - z.Y * v.X) / det, q = (z.X * u.Y - z.Y * u.X) / det;
             return t * u.Len > .05 && t <= 1 && q >= 0 && q <= 1;
+        }
+
+        static bool ProperCross(Seg a, Seg b)
+        {
+            var u = a.B - a.A; var v = b.B - b.A;
+            double det = u.X * v.Y - u.Y * v.X;
+            if (Math.Abs(det) < 1e-9) return false;
+            var z = b.A - a.A;
+            double t = (z.X * v.Y - z.Y * v.X) / det, q = (z.X * u.Y - z.Y * u.X) / det;
+            return t > .001 && t < .999 && q > .001 && q < .999;
         }
 
         static double Overlap1D(Seg a, Seg b, P ax)
