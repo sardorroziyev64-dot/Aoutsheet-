@@ -129,7 +129,8 @@ namespace Autsheet
                     }
                     // Open a copy of the template as a drawing instead of "new from template":
                     // docs.Add(template) makes AutoCAD use OPC67-A3.dwt for the user's next new tab.
-                    output = docs.Open(SheetCopy(template, data.Art), false);
+                    string sheetPath = SheetCopy(template, data.Art);
+                    output = docs.Open(sheetPath, false);
                     docs.MdiActiveDocument = output;
                     string detail;
                     using (output.LockDocument())
@@ -145,6 +146,15 @@ namespace Autsheet
                         }
                         finally { HostApplicationServices.WorkingDatabase = previous; }
                     }
+                    // Keep the build message (datums, sizes left for review) next to the sheet, like the ASFIX report.
+                    try
+                    {
+                        File.WriteAllText(Path.Combine(Path.GetDirectoryName(sheetPath), Path.GetFileNameWithoutExtension(sheetPath) + "-ASSHEET.txt"),
+                            "Autsheet ASSHEET " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "  " + data.Art + " at " + ProfileData.Number(scale) + ":1\r\n" +
+                            "Version " + typeof(SheetCommands).Assembly.GetName().Version + "\r\n\r\n" + detail.Replace("\n", "\r\n") + "\r\n",
+                            new System.Text.UTF8Encoding(true));
+                    }
+                    catch (IOException) { } catch (UnauthorizedAccessException) { }
                     var completed = output; output = null;
                     using (completed.LockDocument())
                     using (var view = completed.Editor.GetCurrentView())

@@ -1,4 +1,4 @@
-# Autsheet 0.7.10
+# Autsheet 0.7.11
 
 AutoCAD plug-in that checks and cleans OPC.67 profile drawing sheets in the archive house style
 (aligned text, S-Skal-5 on layer Dimensions, sheet drawn 1:1 in paper mm in Model space).
@@ -14,7 +14,7 @@ Separate from Jarvis. Builds for AutoCAD 2021-2024 (net48) and 2025-2026 (net8.0
 | `ASCLEAR` | Deletes red flag circles left by versions before 0.4.0. |
 | `ASMATE` | In an assembly drawing: pick a profile block, lists the profiles touching it (for the Detail A M 1:1 view). |
 
-Report: `<drawing name>-Autsheet.txt` next to the drawing.
+Reports: `<drawing name>-Autsheet.txt` (ASCHECK/ASFIX) and, for a new sheet, `<drawing name>-ASSHEET.txt` (datums placed, sizes left for review) next to the drawing. New sheets are in `%TEMP%\Autsheet` until you SAVEAS.
 
 ## Build a profile sheet
 
@@ -46,7 +46,7 @@ The sheet title uses the project's 6063-T6 grade when the catalogue material is 
 
 ## Build and install
 
-For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.7.10 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
+For the compiled release, extract the **Autsheet.bundle** folder from a release zip (the newest in `release/` is `Autsheet-0.6.0.zip`; build 0.7.11 from source) into `%APPDATA%\Autodesk\ApplicationPlugins`. Start or restart AutoCAD and run `ASSHEET`.
 
 To update from this repository without building, close AutoCAD and double-click `update-autsheet.bat` (it pulls the latest version and installs the DLLs in `dist\`).
 
